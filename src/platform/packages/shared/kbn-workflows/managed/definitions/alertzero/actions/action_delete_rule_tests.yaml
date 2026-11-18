@@ -1,0 +1,130 @@
+version: "1"
+name: Delete rule tests
+description: >
+  AlertZero action: deletes tests of a detection rule that check the same case as other tests.
+  Executed by the proposal gate once an analyst approves, so the delete is attributed to the
+  approver.
+enabled: true
+tags:
+  - action
+  - alertzero
+consts:
+  actionMetadata:
+    name: Delete rule tests
+    description: Deletes tests of a detection rule. The rule does not change.
+    category: configure
+    impact: medium
+    reversible: false
+    approvalPolicy: always-gate
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        actionInput:
+          type: object
+          description: The tests to delete, from the rule tests worker.
+          properties:
+            rule_tests_kind:
+              type: string
+            rule_id:
+              type: string
+              minLength: 1
+              maxLength: 512
+            rule_object_id:
+              type: string
+              maxLength: 512
+            expected_revision:
+              type: integer
+              minimum: 0
+              description: >-
+                The revision of the rule when the proposal was created. If the rule has
+                changed since, no test is deleted.
+            cases:
+              type: array
+            test_ids:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                type: string
+                minLength: 1
+                maxLength: 256
+          required:
+            - rule_id
+            - expected_revision
+            - test_ids
+      required:
+        - actionInput
+      additionalProperties: false
+outputs:
+  - name: deleted
+    type: number
+steps:
+  - name: fetch_rule
+    type: kibana.request
+    with:
+      fetcher:
+        follow_redirects: false
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?rule_id={{ inputs.actionInput.rule_id | url_encode }}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+    on-failure:
+      continue: true
+
+  - name: fail_rule_deleted
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil and steps.fetch_rule.error.message contains 'HTTP 404' }}"
+    with:
+      message: >-
+        The rule was deleted after this proposal was created. Its tests stay until a person
+        deletes them. Approving again won't work, so decline it.
+
+  - name: fail_rule_read
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil }}"
+    with:
+      message: "{{ steps.fetch_rule.error.message }}"
+
+  - name: fail_rule_changed
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.output.revision != inputs.actionInput.expected_revision }}"
+    with:
+      message: >-
+        The rule was changed by "{{ steps.fetch_rule.output.updated_by }}" after this
+        proposal was created, so no test is deleted. Approving again won't work, so decline
+        it. The next run of the worker checks the rule again.
+
+  # Each test is read first: only a test of this rule is deleted. A test that is gone already
+  # is skipped.
+  - name: delete_tests
+    type: foreach
+    foreach: "${{ inputs.actionInput.test_ids }}"
+    steps:
+      - name: fetch_test
+        type: kibana.request
+        with:
+          method: GET
+          path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/{{ foreach.item | url_encode }}"
+          headers:
+            elastic-api-version: "1"
+        on-failure:
+          continue: true
+
+      - name: delete_test
+        type: kibana.request
+        if: "${{ steps.fetch_test.error == nil and steps.fetch_test.output.rule_id == inputs.actionInput.rule_id }}"
+        with:
+          method: DELETE
+          path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/{{ foreach.item | url_encode }}"
+          headers:
+            kbn-xsrf: string
+            elastic-api-version: "1"
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      deleted: "${{ inputs.actionInput.test_ids | size }}"

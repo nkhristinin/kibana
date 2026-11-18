@@ -9,11 +9,12 @@ import React, { useCallback } from 'react';
 import { EuiText, EuiConfirmModal, EuiSpacer, useGeneratedHtmlId } from '@elastic/eui';
 
 import { bulkDuplicateRuleActions as i18n } from './translations';
+import type { DuplicateConfirmation } from './duplicate_options_radio_group';
 import { useDuplicateOptionsRadioGroup } from './duplicate_options_radio_group';
 
 interface BulkDuplicateExceptionsConfirmationProps {
   onCancel: () => void;
-  onConfirm: (s: string) => void;
+  onConfirm: (confirmation: DuplicateConfirmation) => void;
   rulesCount: number;
 }
 
@@ -22,13 +23,13 @@ const BulkActionDuplicateExceptionsConfirmationComponent = ({
   onConfirm,
   rulesCount,
 }: BulkDuplicateExceptionsConfirmationProps) => {
-  const { selectedOption, radioGroup } = useDuplicateOptionsRadioGroup({ rulesCount });
+  const { confirmation, options } = useDuplicateOptionsRadioGroup({ rulesCount });
 
   const modalTitleId = useGeneratedHtmlId();
 
   const handleConfirm = useCallback(() => {
-    onConfirm(selectedOption);
-  }, [onConfirm, selectedOption]);
+    onConfirm(confirmation);
+  }, [onConfirm, confirmation]);
 
   return (
     <EuiConfirmModal
@@ -44,7 +45,7 @@ const BulkActionDuplicateExceptionsConfirmationComponent = ({
       <EuiText>{i18n.MODAL_TEXT(rulesCount)}</EuiText>
 
       <EuiSpacer />
-      {radioGroup}
+      {options}
     </EuiConfirmModal>
   );
 };

@@ -12,6 +12,7 @@ import type {
 } from '@kbn/data-plugin/server';
 import type { PluginStart as DataViewsPluginStart } from '@kbn/data-views-plugin/server';
 import type { AlertZeroPluginStart } from '@kbn/alertzero-plugin/server';
+import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { UsageCollectionSetup as UsageCollectionPluginSetup } from '@kbn/usage-collection-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type {
@@ -136,6 +137,8 @@ export interface SecuritySolutionPluginStartDependencies {
    * `alertzero` setup dependency above.
    */
   alertzero?: AlertZeroPluginStart;
+  /** Optional. The rule tests maintenance route reads the proposals of the AlertZero worker. */
+  proposals?: ProposalsPluginStart;
 }
 
 export interface SecuritySolutionPluginSetup {

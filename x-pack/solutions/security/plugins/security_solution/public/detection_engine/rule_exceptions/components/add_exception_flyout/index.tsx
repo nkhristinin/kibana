@@ -16,6 +16,7 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiHorizontalRule,
+  EuiPanel,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -76,6 +77,18 @@ import { ExceptionFlyoutFooter } from '../flyout_components/footer';
 import { ExceptionFlyoutHeader } from '../flyout_components/header';
 import * as headerI18n from '../flyout_components/header/translations';
 import { isSubmitDisabled, prepareNewItemsForSubmission, prepareToCloseAlerts } from './helpers';
+import {
+  canRuleAlertsGiveSourceEvents,
+  isRuleTypeSupportedByTests,
+} from '../../../../../common/detection_engine/rule_tests/utils';
+import {
+  ExceptionTestsCallout,
+  SaveAlertAsTestCheckbox,
+} from '../../../rule_tests/components/exception_tests_check';
+import { useExceptionTestCheck } from '../../../rule_tests/hooks/use_exception_test_check';
+import { useSaveAlertAsRuleTest } from '../../../rule_tests/hooks/use_save_alert_as_rule_test';
+import { toRuleTestExceptionItems } from '../../../rule_tests/utils/exception_items';
+import * as ruleTestsI18n from '../../../rule_tests/translations';
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 
 const SectionHeader = styled(EuiTitle)`
@@ -124,6 +137,8 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
   } = useKibana().services;
   const { hasAlertsUpdate } = useAlertsPrivileges();
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
+  const [saveAlertAsTest, setSaveAlertAsTest] = useState(false);
+  const saveAlertAsRuleTest = useSaveAlertAsRuleTest();
   const { isLoading, indexPatterns, getExtendedFields } = useFetchIndexPatterns(rules);
   const [isSubmitting, submitNewExceptionItems] = useAddNewExceptionItems();
   const [isClosingAlerts, closeAlerts] = useCloseAlertsFromExceptions();
@@ -433,6 +448,46 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
     return hasAlertData ? retrieveAlertOsTypes(alertData) : selectedOs ? [...selectedOs] : [];
   }, [hasAlertData, alertData, selectedOs]);
 
+  // The rule tests of the rule of this flyout. A flyout for many rules or for Endpoint has none.
+  const ruleForTests =
+    listType !== ExceptionListTypeEnum.ENDPOINT && rules?.length === 1 ? rules[0] : undefined;
+  const exceptionTestCheck = useExceptionTestCheck(ruleForTests);
+  const testItems = useMemo(
+    () =>
+      toRuleTestExceptionItems(
+        prepareNewItemsForSubmission({
+          sharedListToAddTo,
+          addExceptionToRadioSelection,
+          exceptionListsToAddTo,
+          exceptionItemName,
+          newComment,
+          listType,
+          osTypesSelection,
+          expireTime,
+          exceptionItems,
+        }).items
+      ),
+    [
+      sharedListToAddTo,
+      addExceptionToRadioSelection,
+      exceptionListsToAddTo,
+      exceptionItemName,
+      newComment,
+      listType,
+      osTypesSelection,
+      expireTime,
+      exceptionItems,
+    ]
+  );
+  const brokenTests = exceptionTestCheck.getBrokenTests(testItems);
+  const isSharedListTarget =
+    !!sharedListToAddTo?.length || addExceptionToRadioSelection === 'add_to_lists';
+  const canSaveAlertAsTest =
+    alertData != null &&
+    ruleForTests != null &&
+    isRuleTypeSupportedByTests(ruleForTests.type) &&
+    canRuleAlertsGiveSourceEvents(ruleForTests);
+
   const submitException = useCallback(async (): Promise<void> => {
     if (submitNewExceptionItems == null) return;
 
@@ -478,6 +533,14 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
         });
       }
 
+      if (saveAlertAsTest && canSaveAlertAsTest && alertData && ruleForTests) {
+        await saveAlertAsRuleTest({
+          ruleId: ruleForTests.rule_id,
+          alertId: alertData._id,
+          exceptionName: exceptionItemName,
+        });
+      }
+
       invalidateFetchRuleByIdQuery();
       // Rule only would have been updated if we had to create a rule default list
       // to attach to it, all shared lists would already be referenced on the rule
@@ -508,15 +571,30 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
     setErrorSubmitting,
     invalidateFetchRuleByIdQuery,
     expireTime,
+    saveAlertAsTest,
+    canSaveAlertAsTest,
+    ruleForTests,
+    saveAlertAsRuleTest,
   ]);
 
-  const handleOnSubmit = useCallback(() => {
+  const handleOnSubmit = useCallback(async () => {
     if (wildcardWarningExists || malformedMatchesValueExists) {
       setShowConfirmModal(true);
-    } else {
-      return submitException();
+      return;
     }
-  }, [wildcardWarningExists, malformedMatchesValueExists, submitException]);
+    // The first submit runs the rule tests with the new exception. When tests break, the flyout
+    // shows them, and a second submit adds the exception anyway.
+    if (!(await exceptionTestCheck.confirmItems(testItems))) {
+      return;
+    }
+    return submitException();
+  }, [
+    wildcardWarningExists,
+    malformedMatchesValueExists,
+    exceptionTestCheck,
+    testItems,
+    submitException,
+  ]);
 
   const isSubmitButtonDisabled = isSubmitDisabled({
     isSubmitting,
@@ -708,12 +786,28 @@ export const AddExceptionFlyout = memo(function AddExceptionFlyout({
             />
           </>
         )}
+        {canSaveAlertAsTest && (
+          <>
+            <EuiHorizontalRule />
+            <SaveAlertAsTestCheckbox checked={saveAlertAsTest} onChange={setSaveAlertAsTest} />
+          </>
+        )}
       </FlyoutBodySection>
+      {(brokenTests.length > 0 || (isSharedListTarget && exceptionTestCheck.hasTests)) && (
+        <EuiPanel hasShadow={false} paddingSize="m" color="transparent">
+          <ExceptionTestsCallout
+            broken={brokenTests}
+            isSharedList={isSharedListTarget && exceptionTestCheck.hasTests}
+          />
+        </EuiPanel>
+      )}
       <ExceptionFlyoutFooter
         listType={listType}
         isSubmitButtonDisabled={isSubmitButtonDisabled}
         cancelButtonDataTestSubjId={'cancelExceptionAddButton'}
         submitButtonDataTestSubjId={'addExceptionConfirmButton'}
+        submitButtonLabel={brokenTests.length > 0 ? ruleTestsI18n.ADD_ANYWAY : undefined}
+        isSubmitLoading={exceptionTestCheck.isChecking}
         handleOnSubmit={handleOnSubmit}
         handleCloseFlyout={handleCloseFlyout}
       />

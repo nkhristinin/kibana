@@ -618,6 +618,7 @@ export const importRules = async ({
   fileToImport,
   overwrite = false,
   overwriteExceptions = false,
+  overwriteTests = false,
   overwriteActionConnectors = false,
   signal,
 }: ImportDataProps): Promise<ImportRulesResponse> => {
@@ -631,6 +632,7 @@ export const importRules = async ({
     query: {
       overwrite,
       overwrite_exceptions: overwriteExceptions,
+      overwrite_tests: overwriteTests,
       overwrite_action_connectors: overwriteActionConnectors,
     },
     body: formData,

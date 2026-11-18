@@ -24,6 +24,8 @@ import { createInvestigationTimelineAttachmentType } from './investigation_timel
 import { createSiemReadinessAttachmentType } from './siem_readiness';
 import { createRulePreviewAttachmentType, getRulePreviewAlertCount } from './rule_preview';
 import { createRuleMigrationItemsAttachmentType } from './rule_migration_items';
+import { createRuleTestsAttachmentType } from './rule_tests';
+import { createRuleTestDraftsAttachmentType } from './rule_test_drafts';
 import { SIEM_READINESS_AGENT_BUILDER_ENABLED } from '../siem_readiness_feature_flag';
 
 /**
@@ -64,6 +66,8 @@ export const registerAttachments = async (
     agentBuilder.attachments.registerType(createInvestigationIocsAttachmentType());
   }
   agentBuilder.attachments.registerType(createRuleAttachmentType(core, logger));
+  agentBuilder.attachments.registerType(createRuleTestsAttachmentType());
+  agentBuilder.attachments.registerType(createRuleTestDraftsAttachmentType());
   if (SIEM_READINESS_AGENT_BUILDER_ENABLED) {
     agentBuilder.attachments.registerType(createSiemReadinessAttachmentType());
   }

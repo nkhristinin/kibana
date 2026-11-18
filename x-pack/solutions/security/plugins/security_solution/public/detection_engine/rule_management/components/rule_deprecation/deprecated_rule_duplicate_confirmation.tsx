@@ -7,23 +7,24 @@
 
 import React, { useCallback } from 'react';
 import { EuiText, EuiConfirmModal, EuiSpacer } from '@elastic/eui';
+import type { DuplicateConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
 import { useDuplicateOptionsRadioGroup } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
 import * as i18n from './translations';
 
 interface DeprecatedRuleDuplicateConfirmationProps {
   onCancel: () => void;
-  onConfirm: (option: string) => void;
+  onConfirm: (confirmation: DuplicateConfirmation) => void;
 }
 
 const DeprecatedRuleDuplicateConfirmationComponent = ({
   onCancel,
   onConfirm,
 }: DeprecatedRuleDuplicateConfirmationProps) => {
-  const { selectedOption, radioGroup } = useDuplicateOptionsRadioGroup({ rulesCount: 1 });
+  const { confirmation, options } = useDuplicateOptionsRadioGroup({ rulesCount: 1 });
 
   const handleConfirm = useCallback(() => {
-    onConfirm(selectedOption);
-  }, [onConfirm, selectedOption]);
+    onConfirm(confirmation);
+  }, [onConfirm, confirmation]);
 
   return (
     <EuiConfirmModal
@@ -39,7 +40,7 @@ const DeprecatedRuleDuplicateConfirmationComponent = ({
     >
       <EuiText>{i18n.DUPLICATE_AND_DELETE_CONFIRMATION_DESCRIPTION}</EuiText>
       <EuiSpacer />
-      {radioGroup}
+      {options}
     </EuiConfirmModal>
   );
 };

@@ -26,6 +26,28 @@ import type {
   AlertsMigrationCleanupRequestBodyInput,
   AlertsMigrationCleanupResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/delete_signals_migration/delete_signals_migration.gen';
+import type {
+  BuildRuleTestsMaintenanceProposalRequestBodyInput,
+  BuildRuleTestsMaintenanceProposalResponse,
+  CreateRuleTestRequestBodyInput,
+  CreateRuleTestResponse,
+  DeleteRuleTestRequestParamsInput,
+  FindRuleTestsRequestQueryInput,
+  FindRuleTestsResponse,
+  GetFailedRuleTestsByRuleResponse,
+  GetRuleTestRequestParamsInput,
+  GetRuleTestResponse,
+  GetRuleTestAlertEventsRequestQueryInput,
+  GetRuleTestAlertEventsResponse,
+  GetRuleTestsMaintenanceCandidatesResponse,
+  RunRuleTestsRequestBodyInput,
+  RunRuleTestsResponse,
+  SaveRuleTestResultsRequestBodyInput,
+  SaveRuleTestResultsResponse,
+  UpdateRuleTestRequestParamsInput,
+  UpdateRuleTestRequestBodyInput,
+  UpdateRuleTestResponse,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_tests/rule_tests.gen';
 import type { CreateAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/create_index/create_index.gen';
 import type {
   CreateAlertsMigrationRequestBodyInput,
@@ -229,6 +251,37 @@ to the relevant index, causing it to be deleted after 30 days, and removes other
     );
   },
   /**
+      * Checks the answer of the AI review of one rule and builds the proposal for AlertZero. Draft tests get
+the events of their alerts. Drafts with a case (the values of the rule fields) that a test or a
+dismissed proposal has are removed, and AI drafts keep the rule at 10 tests or less. The drafts, a
+changed test or a proposed exception run on the saved rule, and the results are the proof in the
+proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
+
+      */
+  async buildRuleTestsMaintenanceProposal<TResponseType extends ScoutResponseType = 'json'>(
+    props: BuildRuleTestsMaintenanceProposalProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, BuildRuleTestsMaintenanceProposalResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_maintenance_proposal`;
+
+    return apiClient.post<
+      ScoutResponseBody<TResponseType, BuildRuleTestsMaintenanceProposalResponse>
+    >(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
       * Creates an index for Elastic Security alerts. Calling this API is not
 required for the detection engine to function properly. You can create
 rules and alerts without calling this API.
@@ -356,6 +409,25 @@ For detailed information on Kibana actions and alerting, and additional API call
       responseType: options.responseType ?? 'json',
     });
   },
+  async createRuleTest<TResponseType extends ScoutResponseType = 'json'>(
+    props: CreateRuleTestProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, CreateRuleTestResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, CreateRuleTestResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
   /**
       * Permanently deletes the Elastic Security alerts backing index in the current space, including the alerts
 stored in it. Use with caution; prefer lifecycle policies or the UI when available.
@@ -412,6 +484,28 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
         responseType: options.responseType ?? 'json',
       }
     );
+  },
+  async deleteRuleTest<TResponseType extends ScoutResponseType = 'json'>(
+    props: DeleteRuleTestProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}${replaceParams(
+      '/internal/detection_engine/rule_tests/{id}',
+      encodePathParams(props.params)
+    )}`;
+
+    return apiClient.delete<ScoutResponseBody<TResponseType>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
   },
   /**
       * Export detection rules to an `.ndjson` file. The following configuration items are also included in the `.ndjson` file:
@@ -499,6 +593,141 @@ finishes and then call this operation once.
         responseType: options.responseType ?? 'json',
       }
     );
+  },
+  /**
+   * Returns all tests of the rule with the given `rule_id`, with the last result of each test. The list has no events and indicators. Get one test for them.
+   */
+  async findRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: FindRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, FindRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, FindRuleTestsResponse>>(
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: options.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
+  /**
+      * Returns the rules that have tests with a failed last result, and the number of failed tests of each rule.
+One saved objects search with a terms aggregation on `rule_id`. A failed result can be for an older
+revision of the rule.
+
+      */
+  async getFailedRuleTestsByRule<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, GetFailedRuleTestsByRuleResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_failed_by_rule`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetFailedRuleTestsByRuleResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+   * Returns the test with its events, indicators and last result.
+   */
+  async getRuleTest<TResponseType extends ScoutResponseType = 'json'>(
+    props: GetRuleTestProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetRuleTestResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}${replaceParams(
+      '/internal/detection_engine/rule_tests/{id}',
+      encodePathParams(props.params)
+    )}`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetRuleTestResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * Reads the source events of a detection alert, as the current user. For an EQL sequence alert, returns
+the events of all steps of the sequence. Threshold and aggregating ES|QL alerts have no source events.
+For an indicator match alert, also returns the matched indicator documents.
+
+      */
+  async getRuleTestAlertEvents<TResponseType extends ScoutResponseType = 'json'>(
+    props: GetRuleTestAlertEventsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetRuleTestAlertEventsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_alert_events`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetRuleTestAlertEventsResponse>>(
+      `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: options.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
+  /**
+      * Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
+get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
+(20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
+fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
+Rules where nothing changed are not returned. The response also gives the pending proposals of the
+worker that are stale because their rule changed or was deleted.
+
+      */
+  async getRuleTestsMaintenanceCandidates<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, GetRuleTestsMaintenanceCandidatesResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_maintenance_candidates`;
+
+    return apiClient.get<
+      ScoutResponseBody<TResponseType, GetRuleTestsMaintenanceCandidatesResponse>
+    >(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
   },
   /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
@@ -960,6 +1189,61 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
     );
   },
   /**
+      * Runs the rule once on the events of each test, in a temporary index, and compares the alert count
+with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
+(the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
+Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+run gets the status `error` with the reason; the other tests still run.
+The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
+when each test ends, and at the end.
+
+      */
+  async runRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: RunRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, RunRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_run`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, RunRuleTestsResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * Stores the results of a run on a changed rule that is now saved. Kibana compares `rule_fingerprint`
+with the saved rule. When they are equal, the results get the current rule revision and are stored on
+the tests that did not change since the run. Otherwise nothing is stored.
+
+      */
+  async saveRuleTestResults<TResponseType extends ScoutResponseType = 'json'>(
+    props: SaveRuleTestResultsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, SaveRuleTestResultsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_save_results`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, SaveRuleTestResultsResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   async searchAlerts<TResponseType extends ScoutResponseType = 'json'>(
@@ -1325,6 +1609,31 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       responseType: options.responseType ?? 'json',
     });
   },
+  /**
+   * Replaces the name, description, expected result, events and source of the test. The last result is cleared.
+   */
+  async updateRuleTest<TResponseType extends ScoutResponseType = 'json'>(
+    props: UpdateRuleTestProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdateRuleTestResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}${replaceParams(
+      '/internal/detection_engine/rule_tests/{id}',
+      encodePathParams(props.params)
+    )}`;
+
+    return apiClient.put<ScoutResponseBody<TResponseType, UpdateRuleTestResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
 });
 
 export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixture) {
@@ -1334,14 +1643,23 @@ export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixt
 export interface AlertsMigrationCleanupProps {
   body: AlertsMigrationCleanupRequestBodyInput;
 }
+export interface BuildRuleTestsMaintenanceProposalProps {
+  body: BuildRuleTestsMaintenanceProposalRequestBodyInput;
+}
 export interface CreateAlertsMigrationProps {
   body: CreateAlertsMigrationRequestBodyInput;
 }
 export interface CreateRuleProps {
   body: CreateRuleRequestBodyInput;
 }
+export interface CreateRuleTestProps {
+  body: CreateRuleTestRequestBodyInput;
+}
 export interface DeleteRuleProps {
   query: DeleteRuleRequestQueryInput;
+}
+export interface DeleteRuleTestProps {
+  params: DeleteRuleTestRequestParamsInput;
 }
 export interface ExportRulesProps {
   query: ExportRulesRequestQueryInput;
@@ -1352,6 +1670,15 @@ export interface FinalizeAlertsMigrationProps {
 }
 export interface FindRulesProps {
   query: FindRulesRequestQueryInput;
+}
+export interface FindRuleTestsProps {
+  query: FindRuleTestsRequestQueryInput;
+}
+export interface GetRuleTestProps {
+  params: GetRuleTestRequestParamsInput;
+}
+export interface GetRuleTestAlertEventsProps {
+  query: GetRuleTestAlertEventsRequestQueryInput;
 }
 export interface ImportRulesProps {
   query: ImportRulesRequestQueryInput;
@@ -1390,6 +1717,12 @@ export interface RuleChangesHistoryProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
+}
+export interface RunRuleTestsProps {
+  body: RunRuleTestsRequestBodyInput;
+}
+export interface SaveRuleTestResultsProps {
+  body: SaveRuleTestResultsRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;
@@ -1435,4 +1768,8 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpdateRuleTestProps {
+  params: UpdateRuleTestRequestParamsInput;
+  body: UpdateRuleTestRequestBodyInput;
 }

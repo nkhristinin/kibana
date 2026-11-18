@@ -23,6 +23,10 @@ jest.mock('../../../../common/components/user_privileges');
 jest.mock('../../../../common/hooks/use_experimental_features');
 jest.mock('../../../../common/lib/kibana');
 jest.mock('../../../../common/utils/route/use_route_spy');
+// The Tests tab badge reads the rule tests with React Query. These tests are about the tabs.
+jest.mock('../../../rule_tests/api/use_rule_tests', () => ({
+  useFindRuleTestsQuery: jest.fn(() => ({ data: [] })),
+}));
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useLocation: jest.fn(),

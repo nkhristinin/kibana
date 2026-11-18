@@ -9,12 +9,14 @@ import type { ExportExceptionDetails } from '@kbn/securitysolution-io-ts-list-ty
 import type { ExportRulesDetails } from '../../../../../../common/api/detection_engine/rule_management';
 import type { DefaultActionConnectorDetails } from './get_export_rule_action_connectors';
 import type { ExportableRule } from './exportable_rule';
+import type { RuleTestsExportDetails } from '../../../rule_tests/logic/export_rule_tests';
 
 export const getExportDetailsNdjson = (
   rules: ExportableRule[],
   missingRuleIds: string[] = [],
   exceptionDetails?: ExportExceptionDetails,
-  actionConnectorDetails?: DefaultActionConnectorDetails
+  actionConnectorDetails?: DefaultActionConnectorDetails,
+  ruleTestDetails?: RuleTestsExportDetails
 ): string => {
   let exportedCount = rules.length;
   if (actionConnectorDetails != null)
@@ -23,6 +25,7 @@ export const getExportDetailsNdjson = (
     exportedCount +=
       exceptionDetails.exported_exception_list_count +
       exceptionDetails.exported_exception_list_item_count;
+  if (ruleTestDetails != null) exportedCount += ruleTestDetails.exported_rule_tests_count;
 
   const stringified: ExportRulesDetails = {
     exported_count: exportedCount,
@@ -31,6 +34,7 @@ export const getExportDetailsNdjson = (
     missing_rules_count: missingRuleIds.length,
     ...exceptionDetails,
     ...actionConnectorDetails,
+    ...ruleTestDetails,
   };
   return `${JSON.stringify(stringified)}\n`;
 };

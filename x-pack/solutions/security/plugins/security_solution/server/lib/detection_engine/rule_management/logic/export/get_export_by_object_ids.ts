@@ -22,6 +22,8 @@ import { getExportDetailsNdjson } from './get_export_details_ndjson';
 import { getRuleActionConnectorsForExport } from './get_export_rule_action_connectors';
 import type { ExportableRule } from './exportable_rule';
 import { transformRuleToExportableFormat } from './transform_rule_to_exportable_format';
+import type { RuleTestsClient } from '../../../rule_tests/logic/rule_tests_client';
+import { getRuleTestsForExport } from '../../../rule_tests/logic/export_rule_tests';
 
 export const getExportByObjectIds = async (
   rulesClient: RulesClient,
@@ -29,12 +31,14 @@ export const getExportByObjectIds = async (
   ruleIds: string[],
   actionsExporter: ISavedObjectsExporter,
   request: KibanaRequest,
-  actionsClient: ActionsClient
+  actionsClient: ActionsClient,
+  ruleTestsClient?: RuleTestsClient
 ): Promise<{
   rulesNdjson: string;
   exportDetails: string;
   exceptionLists: string | null;
   actionConnectors: string;
+  ruleTests: string;
 }> =>
   withSecuritySpan('ruleManagement.getExportByObjectIds', async () => {
     const rulesAndErrors = await fetchRulesByIds(rulesClient, ruleIds);
@@ -53,12 +57,19 @@ export const getExportByObjectIds = async (
       actionsClient
     );
 
+    // Retrieve the rule tests of the exported rules
+    const { exportData: ruleTests, exportDetails: ruleTestDetails } = await getRuleTestsForExport(
+      ruleTestsClient,
+      rules.map(({ rule_id: ruleId }) => ruleId)
+    );
+
     const rulesNdjson = transformDataToNdjson(rules);
     const exportDetails = getExportDetailsNdjson(
       rules,
       missingRuleIds,
       exceptionDetails,
-      actionConnectorDetails
+      actionConnectorDetails,
+      ruleTestDetails
     );
 
     return {
@@ -66,6 +77,7 @@ export const getExportByObjectIds = async (
       exportDetails,
       exceptionLists,
       actionConnectors,
+      ruleTests,
     };
   });
 

@@ -1295,6 +1295,9 @@ components:
                 include_expired_exceptions:
                   type: boolean
                   description: Whether to copy expired exceptions from the original rule
+                include_tests:
+                  type: boolean
+                  description: Whether to copy the rule tests of the original rule. The copies have no last result. Default is `true`.
               required:
                 - include_exceptions
                 - include_expired_exceptions

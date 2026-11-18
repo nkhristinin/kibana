@@ -39,6 +39,14 @@ export const ImportRulesRequestQuery = lazySchema(() =>
         'Determines whether existing exception lists with the same `list_id` are overwritten. Both the exception list container and its items are overwritten.'
       ),
     /**
+     * Determines whether existing rule tests with the same `id` are overwritten. An imported rule test gets no last result.
+     */
+    overwrite_tests: BooleanFromString.optional()
+      .default(false)
+      .describe(
+        'Determines whether existing rule tests with the same `id` are overwritten. An imported rule test gets no last result.'
+      ),
+    /**
      * Determines whether existing actions with the same `kibana.alert.rule.actions.id` are overwritten.
      */
     overwrite_action_connectors: BooleanFromString.optional()
@@ -107,6 +115,31 @@ export const ImportRulesResponse = lazySchema(() =>
       action_connectors_warnings: z.array(WarningSchema),
       action_connectors_success: z.boolean(),
       action_connectors_success_count: z.number().int().min(0),
+      /**
+       * Whether all rule tests in the file were imported.
+       */
+      rule_tests_success: z
+        .boolean()
+        .optional()
+        .describe('Whether all rule tests in the file were imported.'),
+      /**
+       * The number of rule tests that were created or overwritten.
+       */
+      rule_tests_success_count: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('The number of rule tests that were created or overwritten.'),
+      /**
+       * The rule tests that were not imported. A rule test is imported only when its rule is in the file or in the space.
+       */
+      rule_tests_errors: z
+        .array(ErrorSchema)
+        .optional()
+        .describe(
+          'The rule tests that were not imported. A rule test is imported only when its rule is in the file or in the space.'
+        ),
     })
     .strict()
 );

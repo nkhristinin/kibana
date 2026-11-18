@@ -89,7 +89,9 @@ describe('Import rules route', () => {
 
     context.securitySolution.getEndpointService.mockReturnValue({} as never);
 
-    stream.mockResolvedValue([{ exceptions: [], rules: [rule], actionConnectors: [] }]);
+    stream.mockResolvedValue([
+      { exceptions: [], rules: [rule], actionConnectors: [], ruleTests: [] },
+    ]);
     exceptions.mockResolvedValue(emptyExceptions);
     connectors.mockResolvedValue(emptyConnectors);
     dedupe.mockReturnValue([[], [rule]]);
@@ -174,7 +176,12 @@ describe('Import rules route', () => {
 
   it('sets allowMissingConnectorSecrets when connectors were in the file', async () => {
     stream.mockResolvedValue([
-      { exceptions: [], rules: [rule], actionConnectors: [{ id: 'connector-1' } as never] },
+      {
+        exceptions: [],
+        rules: [rule],
+        actionConnectors: [{ id: 'connector-1' } as never],
+        ruleTests: [],
+      },
     ]);
 
     await inject();
@@ -239,7 +246,7 @@ describe('Import rules route', () => {
     const rules = Array.from({ length: total }, (_, i) =>
       getImportRulesSchemaMock({ rule_id: `rule-${i}` })
     );
-    stream.mockResolvedValue([{ exceptions: [], rules, actionConnectors: [] }]);
+    stream.mockResolvedValue([{ exceptions: [], rules, actionConnectors: [], ruleTests: [] }]);
     dedupe.mockReturnValue([[], rules]);
     migrate.mockResolvedValue(rules);
     actions.mockResolvedValue({ validatedActionRules: rules, missingActionErrors: [] });
@@ -311,6 +318,7 @@ describe('Import rules route', () => {
           rule_id: ruleId,
         })),
         actionConnectors: [],
+        ruleTests: [],
       },
     ]);
     clients.detectionRulesClient.importRules.mockResolvedValue({

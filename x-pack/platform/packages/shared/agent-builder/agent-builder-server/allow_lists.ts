@@ -69,6 +69,12 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.security}.entity_risk_score`,
   `${internalNamespaces.security}.create_detection_rule`,
   `${internalNamespaces.security}.run_rule_preview`,
+  `${internalNamespaces.security}.list_rule_tests`,
+  `${internalNamespaces.security}.run_rule_tests`,
+  `${internalNamespaces.security}.update_rule_test`,
+  `${internalNamespaces.security}.propose_rule_tests`,
+  `${internalNamespaces.security}.propose_rule_tests_from_alerts`,
+  `${internalNamespaces.security}.propose_rule_exception`,
   `${internalNamespaces.security}.attack_discovery_search`,
   `${internalNamespaces.security}.security_labs_search`,
   `${internalNamespaces.security}.alerts`,
@@ -285,6 +291,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'alert-analysis',
   'alert-triage',
   'detection-rule-edit',
+  'rule-tests',
   'alertzero-action-discovery',
   'recommend-prebuilt-rules',
   'threat-hunting',
@@ -413,6 +420,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'security.siem_readiness',
   // gated behind experimentalFeatures.rulePreviewAttachmentEnabled
   'security.rule.preview',
+  'security.rule.tests',
+  'security.rule.test_drafts',
   // gated behind !siemMigrationsDisabled && siemRuleMigrationsAgentBuilderEnabled
   'security.siem_migration.rule_migration_items',
 

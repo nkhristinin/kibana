@@ -21,6 +21,7 @@ import {
 } from '../../saved_objects';
 import { noteType, pinnedEventType, timelineType } from '../timeline/saved_object_mappings';
 import { prebuiltRuleAssetType } from '../detection_engine/prebuilt_rules';
+import { ruleTestType } from '../detection_engine/rule_tests/saved_object/rule_test_type';
 
 // Same as the saved-object type for rules defined by Cloud Security Posture
 const CLOUD_POSTURE_SAVED_OBJECT_RULE_TYPE = 'csp_rule';
@@ -56,7 +57,7 @@ export const securityV4SavedObjects = [...securityV3SavedObjects];
 
 export const securityV5SavedObjects = [
   // The difference between v4 and v5 is that v5 removes the exceptions list SO
-  // type and prebuilt rules which are now managed by the rules product feature
+  // type, prebuilt rules and rule tests which are now managed by the rules product feature
   DATA_VIEW_SAVED_OBJECT_TYPE,
   CLOUD_POSTURE_SAVED_OBJECT_RULE_TYPE,
   CLOUD_SECURITY_POSTURE_SETTINGS,
@@ -77,6 +78,7 @@ export const securityV5SavedObjects = [
         pinnedEventType.name,
         timelineType.name,
         prebuiltRuleAssetType.name,
+        ruleTestType.name,
       ].includes(type)
   ),
 ];
@@ -88,6 +90,6 @@ export const securityNotesSavedObjects = notesSavedObjectTypes;
 export const rulesSavedObjects = ['exception-list', prebuiltRuleAssetType.name];
 export const rulesV2SavedObjects = [prebuiltRuleAssetType.name];
 export const rulesV3SavedObjects = [...rulesV2SavedObjects];
-export const rulesV4SavedObjects = [...rulesV3SavedObjects];
+export const rulesV4SavedObjects = [...rulesV3SavedObjects, ruleTestType.name];
 
 export const securityExceptionsSavedObjects = exceptionsSavedObjectTypes;

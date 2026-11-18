@@ -443,6 +443,30 @@ export const registerExceptionAttachment = ({
 };
 
 /**
+ * Registers the `security.rule.tests` attachment renderer (the results of a run of the rule
+ * tests from the AI agent, with "Run again" and a canvas of the tests) and the
+ * `security.rule.test_drafts` renderer (tests that the agent proposes, with "Save").
+ */
+export const registerRuleTestsAttachment = ({
+  attachments,
+  application,
+  getServices,
+  getStore,
+}: {
+  attachments: AttachmentServiceStartContract;
+  application: ApplicationStart;
+  getServices: () => Promise<StartServices>;
+  getStore: () => Promise<SecurityAppStore>;
+}): void => {
+  void import(
+    /* webpackChunkName: "security_rule_tests_attachment" */
+    './rule_tests'
+  ).then(({ registerRuleTestsAttachment: register }) => {
+    register({ attachments, application, getServices, getStore });
+  });
+};
+
+/**
  * Registers the `security.rulePreview` attachment renderer (inline alert table showing
  * preview results). Dynamically imports {@link ./rule_preview_attachment} so the heavy
  * transitive deps (RulePreviewAlertsTable, sourcerer, etc.)

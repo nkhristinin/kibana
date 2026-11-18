@@ -179,6 +179,7 @@ export interface ImportDataProps {
   fileToImport: File;
   overwrite?: boolean;
   overwriteExceptions?: boolean;
+  overwriteTests?: boolean;
   overwriteActionConnectors?: boolean;
   signal?: AbortSignal;
 }

@@ -21,6 +21,7 @@ import { registerRuleExceptionsRoutes } from '../lib/detection_engine/rule_excep
 import { registerRuleManagementRoutes } from '../lib/detection_engine/rule_management';
 import { registerRuleMonitoringRoutes } from '../lib/detection_engine/rule_monitoring';
 import { registerRulePreviewRoutes } from '../lib/detection_engine/rule_preview';
+import { registerRuleTestsRoutes } from '../lib/detection_engine/rule_tests';
 
 import { createIndexRoute } from '../lib/detection_engine/routes/index/create_index_route';
 import { readIndexRoute } from '../lib/detection_engine/routes/index/read_index_route';
@@ -87,7 +88,8 @@ export const initRoutes = (
   trialCompanionDeps: TrialCompanionRoutesDeps,
   enableDataGeneratorRoutes: boolean,
   platformCpsEnabled: boolean,
-  eventBus?: SecuritySolutionEventBus
+  eventBus?: SecuritySolutionEventBus,
+  workflowsManagement?: SetupPlugins['workflowsManagement']
 ) => {
   registerFleetIntegrationsRoutes(router, logger);
   registerLegacyRuleActionsRoutes(router, logger);
@@ -106,6 +108,20 @@ export const initRoutes = (
     getStartServices,
     logger,
     isServerless
+  );
+  registerRuleTestsRoutes(
+    router,
+    {
+      config,
+      ml,
+      security,
+      securityRuleTypeOptions,
+      previewRuleDataClient,
+      getStartServices,
+      logger,
+      isServerless,
+    },
+    () => workflowsManagement?.management
   );
 
   registerResolverRoutes(router, getStartServices, platformCpsEnabled);

@@ -20,6 +20,7 @@ import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { isEsqlRule } from '../../../../../common/detection_engine/utils';
 import { RulePreview } from '../../components/rule_preview';
 import type {
+  RuleCreateProps,
   RuleResponse,
   RuleUpdateProps,
 } from '../../../../../common/api/detection_engine/model/rule_schema';
@@ -72,9 +73,23 @@ import { PAGE_TITLE as RULE_DETAILS_PAGE_TITLE } from '../../../rule_details_ui/
 import { useAgentBuilderRuleCreation } from '../rule_creation/hooks/use_agent_builder_rule_creation';
 import { RuleCreationEventTypes } from '../../../../common/lib/telemetry/types';
 import { EditRuleFormButtons } from './edit_rule_form_buttons';
+import { saveRuleTestResults } from '../../../rule_tests/api/api';
+import type { RuleEditTestsRun } from '../../../rule_tests/hooks/use_rule_edit_tests';
+import {
+  summarizeRuleEditRun,
+  useRuleEditTests,
+} from '../../../rule_tests/hooks/use_rule_edit_tests';
+import type { RulePreviewPanelTab } from '../../../rule_tests/components/rule_edit_tests';
+import {
+  RuleEditTestsPanel,
+  RulePreviewPanelTabs,
+  RuleTestsRunModal,
+} from '../../../rule_tests/components/rule_edit_tests';
+import * as ruleTestsI18n from '../../../rule_tests/translations';
+import { useAskAiAboutRuleTests } from '../../../rule_tests/hooks/use_ask_ai_about_rule_tests';
 
 const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
-  const { addSuccess } = useAppToasts();
+  const { addSuccess, addWarning } = useAppToasts();
   const { application, triggersActionsUi, telemetry, aiRuleCreation } = useKibana().services;
   const { navigateToApp } = application;
   const [{ loading: userInfoLoading, isSignalIndexExists, isAuthenticated, hasEncryptionKey }] =
@@ -111,6 +126,13 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
   const [activeStep, setActiveStep] = useState<RuleStep>(getStartingActiveStep());
   const { mutateAsync: updateRule, isLoading } = useUpdateRule();
   const [isRulePreviewVisible, setIsRulePreviewVisible] = useState(true);
+  const [previewPanelTab, setPreviewPanelTab] = useState<RulePreviewPanelTab>('preview');
+  /**
+   * The modal of "Run N tests and save": `run` is null while the tests run, and the run when a
+   * test that passed before fails (the user decides to review the tests or to save anyway).
+   */
+  const [testsRunModal, setTestsRunModal] = useState<{ run: RuleEditTestsRun | null } | null>(null);
+  const previewPanelRef = useRef<HTMLDivElement>(null);
   const collapseFn = useRef<() => void | undefined>();
   const [isQueryBarValid, setIsQueryBarValid] = useState(false);
 
@@ -408,120 +430,209 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
 
   const defineFieldsTransform = useExperimentalFeatureFieldsTransform<DefineStepRule>();
 
-  const saveChanges = useCallback(async () => {
-    startTransaction({ name: SINGLE_RULE_ACTIONS.SAVE });
-    const localDefineStepData: DefineStepRule = defineFieldsTransform({
-      ...defineStepData,
-    });
-    const formattedRule = formatRule<RuleUpdateProps>(
-      localDefineStepData,
-      aboutStepData,
-      scheduleStepData,
-      actionsStepData,
-      triggersActionsUi.actionTypeRegistry,
-      rule?.exceptions_list
-    );
-
-    if (rule?.meta) {
-      formattedRule.meta = { ...rule.meta, ...formattedRule.meta };
+  /** The rule in the form, for the tests on the Tests tab of the right panel and before a save. */
+  const changedRule = useMemo((): RuleCreateProps | undefined => {
+    if (!isRuleEditable || !rule) {
+      return undefined;
     }
-
-    const updatedRule = await updateRule({
-      ...formattedRule,
+    return {
+      ...formatRule<RuleCreateProps>(
+        defineFieldsTransform({ ...defineStepData }),
+        aboutStepData,
+        scheduleStepData,
+        actionsStepData,
+        triggersActionsUi.actionTypeRegistry,
+        rule.exceptions_list
+      ),
       ...getApiOnlyThreatMatchFields(rule),
-      ...(ruleId ? { id: ruleId } : {}),
-    } as RuleUpdateProps);
-
-    const aiSession = aiRuleCreation.getSession();
-    const isAiEdited = isAiRuleUpdateRef.current;
-    telemetry.reportEvent(RuleCreationEventTypes.RuleEdited, {
-      creationSource: isAiEdited ? 'ai' : 'manual',
-      sessionId: aiSession?.sessionId ?? '',
-      ruleType: updatedRule.type,
-      enabled: updatedRule.enabled,
-      numberOfAiEdits: aiSession?.applyCount ?? 0,
-      durationSinceSessionStartMs: aiSession ? Date.now() - aiSession.startTimestamp : 0,
-    });
-    if (isAiEdited) {
-      aiRuleCreation.clearSession();
-    }
-
-    addSuccess(i18n.SUCCESSFULLY_SAVED_RULE(updatedRule?.name ?? ''));
-    navigateToApp(APP_UI_ID, {
-      deepLinkId: SecurityPageName.rules,
-      path: getRuleDetailsUrl(ruleId ?? ''),
-    });
+    } as RuleCreateProps;
   }, [
     aboutStepData,
     actionsStepData,
-    aiRuleCreation,
-    defineStepData,
     defineFieldsTransform,
-    addSuccess,
-    isAiRuleUpdateRef,
-    navigateToApp,
-    rule,
-    ruleId,
-    scheduleStepData,
-    startTransaction,
-    telemetry,
-    triggersActionsUi.actionTypeRegistry,
-    updateRule,
-  ]);
-
-  const onSubmit = useCallback(async () => {
-    const actionsStepFormValid = await actionsStepForm.validate();
-    if (!isRuleEditable) {
-      // Since users cannot edit Define, About and Schedule tabs of the rule, we skip validation of those to avoid
-      // user confusion of seeing that those tabs have error and not being able to see or do anything about that.
-      if (actionsStepFormValid) {
-        await saveChanges();
-      }
-      return;
-    }
-
-    const defineStepFormValid = await defineStepForm.validate();
-    const aboutStepFormValid = await aboutStepForm.validate();
-    const scheduleStepFormValid = await scheduleStepForm.validate();
-
-    if (
-      !defineStepFormValid ||
-      !aboutStepFormValid ||
-      !scheduleStepFormValid ||
-      !actionsStepFormValid
-    ) {
-      return;
-    }
-
-    const defineRuleWarnings = defineStepForm.getValidationWarnings();
-    const aboutRuleWarnings = aboutStepForm.getValidationWarnings();
-    const scheduleRuleWarnings = scheduleStepForm.getValidationWarnings();
-    const ruleActionsWarnings = actionsStepForm.getValidationWarnings();
-
-    const warnings = extractValidationMessages(
-      [
-        ...defineRuleWarnings,
-        ...aboutRuleWarnings,
-        ...scheduleRuleWarnings,
-        ...ruleActionsWarnings,
-      ],
-      VALIDATION_WARNING_CODE_FIELD_NAME_MAP
-    );
-
-    if (!(await confirmValidationErrors(warnings))) {
-      return;
-    }
-
-    await saveChanges();
-  }, [
-    actionsStepForm,
+    defineStepData,
     isRuleEditable,
-    defineStepForm,
-    aboutStepForm,
-    scheduleStepForm,
-    confirmValidationErrors,
-    saveChanges,
+    rule,
+    scheduleStepData,
+    triggersActionsUi.actionTypeRegistry,
   ]);
+  const ruleEditTests = useRuleEditTests({ rule, changedRule });
+  const askAiAboutTests = useAskAiAboutRuleTests(rule);
+
+  /** "3 of 3 rule tests pass", with the tests that failed or did not run. */
+  const showTestsSummary = useCallback(
+    (testsRun: RuleEditTestsRun) => {
+      const { passed, total, failed, notRun } = summarizeRuleEditRun(testsRun, ruleEditTests.tests);
+      const names = (items: typeof failed) => items.map(({ test }) => test.name).join(', ');
+      const text = [
+        failed.length ? ruleTestsI18n.SAVE_SUMMARY_FAILED(names(failed)) : '',
+        notRun.length ? ruleTestsI18n.SAVE_SUMMARY_NOT_RUN(names(notRun)) : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const toast = { title: ruleTestsI18n.RUN_SUMMARY(passed, total), ...(text ? { text } : {}) };
+      if (passed === total) {
+        addSuccess(toast);
+      } else {
+        addWarning(toast);
+      }
+    },
+    [addSuccess, addWarning, ruleEditTests.tests]
+  );
+
+  const saveChanges = useCallback(
+    async (testsRun?: RuleEditTestsRun) => {
+      startTransaction({ name: SINGLE_RULE_ACTIONS.SAVE });
+      const localDefineStepData: DefineStepRule = defineFieldsTransform({
+        ...defineStepData,
+      });
+      const formattedRule = formatRule<RuleUpdateProps>(
+        localDefineStepData,
+        aboutStepData,
+        scheduleStepData,
+        actionsStepData,
+        triggersActionsUi.actionTypeRegistry,
+        rule?.exceptions_list
+      );
+
+      if (rule?.meta) {
+        formattedRule.meta = { ...rule.meta, ...formattedRule.meta };
+      }
+
+      const updatedRule = await updateRule({
+        ...formattedRule,
+        ...getApiOnlyThreatMatchFields(rule),
+        ...(ruleId ? { id: ruleId } : {}),
+      } as RuleUpdateProps);
+
+      const aiSession = aiRuleCreation.getSession();
+      const isAiEdited = isAiRuleUpdateRef.current;
+      telemetry.reportEvent(RuleCreationEventTypes.RuleEdited, {
+        creationSource: isAiEdited ? 'ai' : 'manual',
+        sessionId: aiSession?.sessionId ?? '',
+        ruleType: updatedRule.type,
+        enabled: updatedRule.enabled,
+        numberOfAiEdits: aiSession?.applyCount ?? 0,
+        durationSinceSessionStartMs: aiSession ? Date.now() - aiSession.startTimestamp : 0,
+      });
+      if (isAiEdited) {
+        aiRuleCreation.clearSession();
+      }
+
+      addSuccess(i18n.SUCCESSFULLY_SAVED_RULE(updatedRule?.name ?? ''));
+      if (testsRun) {
+        showTestsSummary(testsRun);
+        // The tests ran on the form before the save. The server stores the results with the new
+        // revision, when the saved rule has the detection logic of the run. No second run.
+        saveRuleTestResults({
+          rule_id: updatedRule.rule_id,
+          rule_fingerprint: testsRun.fingerprint,
+          results: testsRun.results,
+        }).catch(() => {});
+      }
+      navigateToApp(APP_UI_ID, {
+        deepLinkId: SecurityPageName.rules,
+        path: getRuleDetailsUrl(ruleId ?? ''),
+      });
+    },
+    [
+      aboutStepData,
+      actionsStepData,
+      aiRuleCreation,
+      defineStepData,
+      defineFieldsTransform,
+      addSuccess,
+      isAiRuleUpdateRef,
+      navigateToApp,
+      rule,
+      ruleId,
+      scheduleStepData,
+      showTestsSummary,
+      startTransaction,
+      telemetry,
+      triggersActionsUi.actionTypeRegistry,
+      updateRule,
+    ]
+  );
+
+  const onSubmit = useCallback(
+    async ({ withTests }: { withTests: boolean }) => {
+      const actionsStepFormValid = await actionsStepForm.validate();
+      if (!isRuleEditable) {
+        // Since users cannot edit Define, About and Schedule tabs of the rule, we skip validation of those to avoid
+        // user confusion of seeing that those tabs have error and not being able to see or do anything about that.
+        if (actionsStepFormValid) {
+          await saveChanges();
+        }
+        return;
+      }
+
+      const defineStepFormValid = await defineStepForm.validate();
+      const aboutStepFormValid = await aboutStepForm.validate();
+      const scheduleStepFormValid = await scheduleStepForm.validate();
+
+      if (
+        !defineStepFormValid ||
+        !aboutStepFormValid ||
+        !scheduleStepFormValid ||
+        !actionsStepFormValid
+      ) {
+        return;
+      }
+
+      const defineRuleWarnings = defineStepForm.getValidationWarnings();
+      const aboutRuleWarnings = aboutStepForm.getValidationWarnings();
+      const scheduleRuleWarnings = scheduleStepForm.getValidationWarnings();
+      const ruleActionsWarnings = actionsStepForm.getValidationWarnings();
+
+      const warnings = extractValidationMessages(
+        [
+          ...defineRuleWarnings,
+          ...aboutRuleWarnings,
+          ...scheduleRuleWarnings,
+          ...ruleActionsWarnings,
+        ],
+        VALIDATION_WARNING_CODE_FIELD_NAME_MAP
+      );
+
+      if (!(await confirmValidationErrors(warnings))) {
+        return;
+      }
+
+      if (!withTests || ruleEditTests.tests.length === 0) {
+        // "Save without tests": the stored results stay on the old revision ("not run" on the new one).
+        await saveChanges();
+        return;
+      }
+      // "Run N tests and save": the modal shows each test while it runs.
+      setTestsRunModal({ run: null });
+      const testsRun = await ruleEditTests.runTests();
+      if (!testsRun) {
+        // Cancel closes the modal. An error stays in the modal. The rule is not saved.
+        return;
+      }
+      // An enabled rule waits for the user when a test that passed before now fails. A test that
+      // failed before, a test that did not run, or a disabled rule do not stop the save: the toast
+      // gives the result.
+      if (rule?.enabled && summarizeRuleEditRun(testsRun, ruleEditTests.tests).newlyFailed.length) {
+        setTestsRunModal({ run: testsRun });
+        return;
+      }
+      setTestsRunModal(null);
+      await saveChanges(testsRun);
+    },
+    [
+      actionsStepForm,
+      isRuleEditable,
+      defineStepForm,
+      aboutStepForm,
+      scheduleStepForm,
+      confirmValidationErrors,
+      rule?.enabled,
+      ruleEditTests,
+      saveChanges,
+    ]
+  );
 
   const goToDetailsRule = useCallback(
     (ev: React.SyntheticEvent) => {
@@ -600,6 +711,60 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
   return (
     <>
       {confirmSavingWithWarningModal}
+      {testsRunModal && (
+        <RuleTestsRunModal
+          tests={ruleEditTests.tests}
+          progress={ruleEditTests.progress}
+          isRunning={ruleEditTests.isRunning}
+          error={ruleEditTests.error}
+          newlyFailedCount={
+            testsRunModal.run
+              ? summarizeRuleEditRun(testsRunModal.run, ruleEditTests.tests).newlyFailed.length
+              : 0
+          }
+          onCancel={() => {
+            ruleEditTests.cancelRun();
+            setTestsRunModal(null);
+          }}
+          onClose={() => setTestsRunModal(null)}
+          onReview={() => {
+            setTestsRunModal(null);
+            setPreviewPanelTab('tests');
+            if (!isRulePreviewVisible) {
+              toggleRulePreview();
+            }
+            // The page is scrolled to the save button. The Tests tab is at the top of the panel.
+            requestAnimationFrame(() =>
+              previewPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            );
+          }}
+          onAskAi={
+            askAiAboutTests.isAvailable && testsRunModal.run
+              ? () => {
+                  const run = testsRunModal.run;
+                  const names = run
+                    ? summarizeRuleEditRun(run, ruleEditTests.tests)
+                        .newlyFailed.map(({ test }) => `"${test.name}"`)
+                        .join(', ')
+                    : '';
+                  setTestsRunModal(null);
+                  // The chat gets the rule of the form (not saved), linked to the saved rule.
+                  askAiAboutTests.askAi(
+                    ruleTestsI18n.ASK_AI_FAILED_ON_CHANGES_QUESTION(names),
+                    changedRule
+                  );
+                }
+              : undefined
+          }
+          onSaveAnyway={() => {
+            const testsRun = testsRunModal.run;
+            setTestsRunModal(null);
+            if (testsRun) {
+              saveChanges(testsRun);
+            }
+          }}
+        />
+      )}
       <SecuritySolutionPageWrapper>
         <RuleFormAppHeader
           title={i18n.PAGE_TITLE}
@@ -679,8 +844,10 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
                         <EditRuleFormButtons
                           onCancel={goToDetailsRule}
                           onSubmit={onSubmit}
-                          isLoading={isLoading}
+                          isLoading={isLoading || ruleEditTests.isRunning}
                           isDisabled={loading || !isIndexPatternSettled}
+                          // A rule that the user cannot change (only its actions) runs no tests.
+                          testsCount={isRuleEditable ? ruleEditTests.tests.length : 0}
                         />
                       </EuiFlexGroup>
                     </MaxWidthEuiFlexItem>
@@ -695,12 +862,36 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
                   minSize={'20%'}
                   onToggleCollapsed={() => setIsRulePreviewVisible((isVisible) => !isVisible)}
                 >
-                  <RulePreview
-                    verifyRuleDefinition={verifyRuleDefinitionForPreview}
-                    defineRuleData={defineStepData}
-                    aboutRuleData={aboutStepData}
-                    scheduleRuleData={scheduleStepData}
-                    exceptionsList={rule?.exceptions_list}
+                  <div ref={previewPanelRef} />
+                  <RulePreviewPanelTabs
+                    selectedTab={previewPanelTab}
+                    onSelectTab={setPreviewPanelTab}
+                    failedCount={
+                      ruleEditTests.run && !ruleEditTests.isRunOutdated
+                        ? summarizeRuleEditRun(ruleEditTests.run, ruleEditTests.tests).failed.length
+                        : 0
+                    }
+                    preview={
+                      <RulePreview
+                        verifyRuleDefinition={verifyRuleDefinitionForPreview}
+                        defineRuleData={defineStepData}
+                        aboutRuleData={aboutStepData}
+                        scheduleRuleData={scheduleStepData}
+                        exceptionsList={rule?.exceptions_list}
+                      />
+                    }
+                    tests={
+                      <RuleEditTestsPanel
+                        ruleObjectId={rule.id}
+                        tests={ruleEditTests.tests}
+                        run={ruleEditTests.run}
+                        isRunning={ruleEditTests.isRunning}
+                        isRunOutdated={ruleEditTests.isRunOutdated}
+                        progress={ruleEditTests.progress}
+                        error={ruleEditTests.error}
+                        onRun={ruleEditTests.runTests}
+                      />
+                    }
                   />
                 </EuiResizablePanel>
               </>

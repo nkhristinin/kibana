@@ -13,7 +13,7 @@ import { useKibana } from '../../../../common/lib/kibana';
 import { RuleDeprecationEventTypes } from '../../../../common/lib/telemetry/events/rule_deprecation/types';
 import type { RuleResponse } from '../../../../../common/api/detection_engine';
 import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+import { getDuplicatePayload } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
 import { useBulkDuplicateExceptionsConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/use_bulk_duplicate_confirmation';
 import { useExecuteBulkAction } from '../../logic/bulk_actions/use_execute_bulk_action';
 import { usePrebuiltRulesDeprecationReview } from '../../logic/prebuilt_rules/use_prebuilt_rules_deprecation_review';
@@ -101,14 +101,7 @@ export const useDeprecatedRuleDetailsCallout = ({
     const duplicateResult = await executeBulkAction({
       type: BulkActionTypeEnum.duplicate,
       ids: [rule.id],
-      duplicatePayload: {
-        include_exceptions:
-          duplicateOption === DuplicateOptions.withExceptions ||
-          duplicateOption === DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-        include_expired_exceptions: !(
-          duplicateOption === DuplicateOptions.withExceptionsExcludeExpiredExceptions
-        ),
-      },
+      duplicatePayload: getDuplicatePayload(duplicateOption),
     });
 
     const createdRules = duplicateResult?.attributes?.results?.created;

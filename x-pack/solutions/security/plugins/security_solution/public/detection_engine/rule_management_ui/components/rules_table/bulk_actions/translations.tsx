@@ -175,6 +175,20 @@ export const bulkDuplicateRuleActions = {
     }
   ),
 
+  DUPLICATE_RULE_TESTS_LABEL: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.allRules.bulkActions.duplicate.ruleTestsLabel',
+    {
+      defaultMessage: 'Duplicate rule tests',
+    }
+  ),
+
+  DUPLICATE_RULE_TESTS_HELP: i18n.translate(
+    'xpack.securitySolution.detectionEngine.rules.allRules.bulkActions.duplicate.ruleTestsHelp',
+    {
+      defaultMessage: 'The copies of the tests have not run yet.',
+    }
+  ),
+
   DUPLICATE_TOOLTIP: i18n.translate(
     'xpack.securitySolution.detectionEngine.rules.allRules.bulkActions.duplicate.exceptionsConfirmation.tooltip',
     {

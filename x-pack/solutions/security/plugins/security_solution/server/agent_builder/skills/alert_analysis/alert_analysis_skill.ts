@@ -78,6 +78,7 @@ Use this skill when:
 - Provide clear threat assessment: severity, confidence level, affected scope
 - Recommend specific next steps based on disposition
 - Suggest the entity-analytics skill to the user for deeper entity profiling or asset criticality review. Do not load it unless the user asks
+- When the alert comes from a detection rule and the disposition is clear (a false positive, a known-good activity, or a true positive), offer to save the alert as a rule test of that rule. When the user agrees, read the rule-tests skill from the skills/security/rules directory: it proposes the test in a card, and the user saves it there
 
 ## Tool Selection Guardrails
 - For list/prioritization/count questions about security alerts (e.g. "how many alerts", "high/critical alerts in last 24h"), use only 'security.alerts' unless explicit correlation by alertId is requested.

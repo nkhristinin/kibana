@@ -246,6 +246,11 @@ export interface AttachmentUIDefinition<TAttachment extends UnknownAttachment = 
    */
   canvasHideTopPadding?: boolean;
   /**
+   * When true, the canvas header does not show the "Read-only preview" badge. Use it for canvas
+   * content that the user can change.
+   */
+  canvasHidePreviewBadge?: boolean;
+  /**
    * Optional custom content renderer for canvas mode (expanded flyout view).
    * When provided, attachments can be opened in an expanded view via action buttons.
    *

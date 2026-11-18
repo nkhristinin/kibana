@@ -120,6 +120,13 @@ export const EXECUTION_RESULTS_TAB = i18n.translate(
   }
 );
 
+export const TESTS_TAB = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleDetails.testsTab',
+  {
+    defaultMessage: 'Tests',
+  }
+);
+
 export const DELETED_RULE = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleDetails.deletedRule',
   {

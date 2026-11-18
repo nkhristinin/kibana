@@ -19,6 +19,7 @@ import { useRuleDetailsBadges } from './use_rule_details_badges';
 import { useRuleDetailsMenu } from './use_rule_details_menu';
 import { useRuleDetailsMetadata } from './use_rule_details_metadata';
 import { useRuleSnooze } from './use_rule_snooze';
+import type { DuplicateConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
 
 interface RuleDetailsAppHeaderProps {
   rule: RuleResponse | null;
@@ -32,7 +33,7 @@ interface RuleDetailsAppHeaderProps {
   refreshRule: () => void;
   onRuleEnabledChange: (enabled: boolean) => void;
   startMlJobsIfNeeded: () => Promise<void>;
-  showBulkDuplicateExceptionsConfirmation: () => Promise<string | null>;
+  showBulkDuplicateExceptionsConfirmation: () => Promise<DuplicateConfirmation | null>;
   showManualRuleRunConfirmation: () => Promise<TimeRange | null>;
   confirmDeletion: () => Promise<boolean>;
 }

@@ -1,0 +1,54 @@
+version: "1"
+name: Rule Tests
+description: >
+  Per-space Detection rule tests worker. Dispatches the global rule tests sweep, which runs
+  old tests, proposes tests for rules without tests, and starts one AI review for each rule
+  whose tests fail or whose rule, exceptions or alert decisions changed.
+enabled: false
+tags:
+  - watch
+  - watch-detection
+settings:
+  __WORKER_RUN_AS_LINE__:
+triggers:
+  # This worker owns the per-space schedule. The sweep it dispatches stays manual-only, so
+  # there is one scheduler authority and no cross-space collision.
+  - type: scheduled
+    with:
+      every: "__WORKER_SCHEDULE_INTERVAL__"
+  - type: manual
+outputs:
+  - name: runs_requested
+    type: number
+  - name: reviews_requested
+    type: number
+  - name: proposals_expired
+    type: number
+  - name: selection_failed
+    type: boolean
+consts:
+  worker_settings:
+    settingsVersion: __WORKER_SETTINGS_VERSION__
+    autonomy: "__WORKER_AUTONOMY_LEVEL__"
+    scheduleInterval: "__WORKER_SCHEDULE_INTERVAL__"
+steps:
+  # Synchronous: the sweep only runs tests and starts reviews, so it ends in a minute or two,
+  # and its counts become the output of this run. The reviews it starts do not block it.
+  - name: run_rule_tests
+    type: workflow.execute
+    with:
+      workflow-id: system-security-rule-tests-worker
+      run-as-mode: inherit
+      inputs:
+        autonomy_level: "{{ consts.worker_settings.autonomy }}"
+
+  # The sweep reports a failed selection as a flag. Without it a failed run looks like a run
+  # with nothing to do.
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      runs_requested: "${{ steps.run_rule_tests.output.runs_requested | default: 0 }}"
+      reviews_requested: "${{ steps.run_rule_tests.output.reviews_requested | default: 0 }}"
+      proposals_expired: "${{ steps.run_rule_tests.output.proposals_expired | default: 0 }}"
+      selection_failed: "${{ steps.run_rule_tests.output.selection_failed | default: false }}"

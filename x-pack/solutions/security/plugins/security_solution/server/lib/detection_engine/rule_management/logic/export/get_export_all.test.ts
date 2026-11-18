@@ -146,6 +146,7 @@ describe('getExportAll', () => {
       exported_action_connector_count: 0,
       missing_action_connection_count: 0,
       missing_action_connections: [],
+      exported_rule_tests_count: 0,
     });
   });
 
@@ -170,9 +171,10 @@ describe('getExportAll', () => {
     );
     expect(exports).toEqual({
       rulesNdjson: '',
-      exportDetails: getSampleDetailsAsNdjson(details),
+      exportDetails: getSampleDetailsAsNdjson({ ...details, exported_rule_tests_count: 0 }),
       exceptionLists: '',
       actionConnectors: '',
+      ruleTests: '',
     });
   });
   test('it will export with rule and action connectors', async () => {
@@ -329,6 +331,7 @@ describe('getExportAll', () => {
       exported_action_connector_count: 1,
       missing_action_connection_count: 0,
       missing_action_connections: [],
+      exported_rule_tests_count: 0,
     });
     expect(actionConnectorsJSON).toEqual({
       attributes: {
@@ -429,6 +432,7 @@ describe('getExportAll', () => {
       exported_action_connector_count: 0,
       missing_action_connection_count: 0,
       missing_action_connections: [],
+      exported_rule_tests_count: 0,
     });
   });
 });

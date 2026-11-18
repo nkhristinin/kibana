@@ -11,6 +11,8 @@ import type { AppMenuItemType } from '@kbn/app-menu';
 import { isCustomizedPrebuiltRule } from '../../../../../common/api/detection_engine';
 import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
 import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+import type { DuplicateConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
+import { getDuplicatePayload } from '../../../rule_management_ui/components/rules_table/bulk_actions/duplicate_options_radio_group';
 import { ENABLE_RULE_CHANGES_HISTORY_SETTING, APP_UI_ID } from '../../../../../common/constants';
 import { hasMlAdminPermissions } from '../../../../../common/machine_learning/has_ml_admin_permissions';
 import { hasMlLicense } from '../../../../../common/machine_learning/has_ml_license';
@@ -58,7 +60,7 @@ interface UseRuleDetailsMenuProps {
   hasActionsPrivileges: boolean;
   refreshRule: () => void;
   snoozeMenuItem: AppMenuItemType;
-  showBulkDuplicateExceptionsConfirmation: () => Promise<string | null>;
+  showBulkDuplicateExceptionsConfirmation: () => Promise<DuplicateConfirmation | null>;
   showManualRuleRunConfirmation: () => Promise<TimeRange | null>;
   confirmDeletion: () => Promise<boolean>;
 }
@@ -187,18 +189,12 @@ export const useRuleDetailsMenu = ({
                   startTransaction({ name: SINGLE_RULE_ACTIONS.DUPLICATE });
                   const choice = canEditExceptions
                     ? await showBulkDuplicateExceptionsConfirmation()
-                    : DuplicateOptions.withoutExceptions;
+                    : { option: DuplicateOptions.withoutExceptions, includeTests: true };
                   if (choice === null) return;
                   const result = await executeBulkAction({
                     type: BulkActionTypeEnum.duplicate,
                     ids: [rule.id],
-                    duplicatePayload: {
-                      include_exceptions:
-                        choice === DuplicateOptions.withExceptions ||
-                        choice === DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-                      include_expired_exceptions:
-                        choice !== DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-                    },
+                    duplicatePayload: getDuplicatePayload(choice),
                   });
                   const created = result?.attributes.results.created[0];
                   if (created) goToRuleEditPage(created.id, navigateToApp);

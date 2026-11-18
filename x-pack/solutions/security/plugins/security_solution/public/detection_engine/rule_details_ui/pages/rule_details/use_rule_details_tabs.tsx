@@ -17,6 +17,8 @@ import { useUserPrivileges } from '../../../../common/components/user_privileges
 import { useEndpointExceptionsCapability } from '../../../../exceptions/hooks/use_endpoint_exceptions_capability';
 import * as i18n from './translations';
 import type { Rule } from '../../../rule_management/logic';
+import { useFindRuleTestsQuery } from '../../../rule_tests/api/use_rule_tests';
+import { isResultStale } from '../../../rule_tests/components/rule_test_status';
 
 export enum RuleDetailTabs {
   overview = 'overview',
@@ -24,6 +26,7 @@ export enum RuleDetailTabs {
   exceptions = 'rule_exceptions',
   endpointExceptions = 'endpoint_exceptions',
   executionResults = 'execution_results',
+  tests = 'rule_tests',
 }
 
 export const RULE_DETAILS_TAB_NAME: Record<string, string> = {
@@ -32,6 +35,7 @@ export const RULE_DETAILS_TAB_NAME: Record<string, string> = {
   [RuleDetailTabs.exceptions]: i18n.EXCEPTIONS_TAB,
   [RuleDetailTabs.endpointExceptions]: i18n.ENDPOINT_EXCEPTIONS_TAB,
   [RuleDetailTabs.executionResults]: i18n.EXECUTION_RESULTS_TAB,
+  [RuleDetailTabs.tests]: i18n.TESTS_TAB,
 };
 
 export interface UseRuleDetailsTabsProps {
@@ -56,6 +60,17 @@ export const useRuleDetailsTabs = ({
 
   const canReadEndpointExceptions = useEndpointExceptionsCapability('showEndpointExceptions');
   const canReadExceptions = useUserPrivileges().rulesPrivileges.exceptions.read;
+  const { data: ruleTests } = useFindRuleTestsQuery(rule?.rule_id);
+  const failedTestsCount = useMemo(
+    () =>
+      (ruleTests ?? []).filter(
+        ({ last_result: result }) =>
+          result != null &&
+          result.status !== 'passed' &&
+          !isResultStale(result, { id: rule?.id ?? '', revision: rule?.revision ?? 0 })
+      ).length,
+    [rule?.id, rule?.revision, ruleTests]
+  );
   return useMemo<AppHeaderTab[]>(() => {
     const hasEndpointList = (rule?.exceptions_list ?? []).some(
       (list) => list.type === ExceptionListTypeEnum.ENDPOINT
@@ -67,6 +82,7 @@ export const useRuleDetailsTabs = ({
       ...(!isEndpointExceptionsMovedFFEnabled && canReadEndpointExceptions && hasEndpointList
         ? [RuleDetailTabs.endpointExceptions]
         : []),
+      RuleDetailTabs.tests,
       RuleDetailTabs.executionResults,
     ];
 
@@ -79,6 +95,7 @@ export const useRuleDetailsTabs = ({
           : id !== RuleDetailTabs.alerts && rule == null,
       href: getAppUrl({ path: `/rules/id/${ruleId}/${id}${search}` }),
       isSelected: tabName === id,
+      ...(id === RuleDetailTabs.tests && failedTestsCount > 0 ? { badge: failedTestsCount } : {}),
       onClick: () => track(METRIC_TYPE.CLICK, `${TELEMETRY_EVENT.TAB_CLICKED}${id}`),
       'data-test-subj': `navigation-${id}`,
     }));
@@ -86,6 +103,7 @@ export const useRuleDetailsTabs = ({
     canReadEndpointExceptions,
     canReadExceptions,
     canReadAlerts,
+    failedTestsCount,
     isEndpointExceptionsMovedFFEnabled,
     rule,
     isExistingRule,

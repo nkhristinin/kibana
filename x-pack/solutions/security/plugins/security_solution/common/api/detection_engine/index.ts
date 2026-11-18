@@ -16,6 +16,7 @@ export * from './rule_exceptions';
 export * from './rule_management';
 export * from './rule_monitoring';
 export * from './rule_preview';
+export * from './rule_tests';
 export * from './signals';
 export * from './signals_migration';
 export * from './unified_alerts';

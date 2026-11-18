@@ -1,0 +1,159 @@
+version: "1"
+name: Detection Rule Tests Worker
+description: >
+  Selects the rules whose tests need a run or an AI review, runs the old tests, and starts one
+  rule tests review for each rule that needs one. Each review holds its own approval gate; the
+  sweep does not wait for them. A run where nothing changed starts nothing.
+enabled: true
+tags:
+  - security
+  - detection-rule-tests
+settings:
+  # One sweep per space at a time. A second sweep would select the same rules.
+  concurrency:
+    key: detection-rule-tests
+    strategy: drop
+    max: 1
+triggers:
+  # The per-space Rule Tests worker owns the schedule. This global sweep stays manual-only.
+  - type: manual
+    inputs:
+      properties:
+        autonomy_level:
+          type: string
+          enum: [manual]
+          default: manual
+          description: >-
+            Autonomy level of the dispatching worker, forwarded to each review. Each
+            proposal of a review waits for a person.
+      additionalProperties: false
+outputs:
+  - name: runs_requested
+    type: number
+  - name: reviews_requested
+    type: number
+  - name: proposals_expired
+    type: number
+  - name: selection_failed
+    type: boolean
+consts:
+  # Liquid has no array literal, so `| default: []` yields undefined rather than an
+  # empty array. A const is the only way to spell an empty-array fallback.
+  no_rows: []
+steps:
+  # One request selects the rules, in TypeScript: the enabled rules, one aggregation on the
+  # tests, the proposals and the reviews of this worker, the exception changes and the analyst
+  # decisions. It returns only the rules with something to do, within the places of a run.
+  - name: select_rules
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_maintenance_candidates"
+      headers:
+        elastic-api-version: "1"
+    on-failure:
+      continue: true
+
+  # This will make the worker failure banner show up on the AZ proposals page.
+  - name: emit_failed_result
+    type: workflow.output
+    if: "${{ steps.select_rules.error != null }}"
+    status: failed
+    with:
+      message: "Could not select the rules of this space, so no rule test was checked: {{ steps.select_rules.error.message }}"
+      runs_requested: 0
+      reviews_requested: 0
+      proposals_expired: 0
+      selection_failed: true
+
+  # A proposal made for an older revision of the rule, or for a deleted rule, can't be applied.
+  - name: expire_stale_proposals
+    type: foreach
+    foreach: "${{ steps.select_rules.output.stale_proposals | default: consts.no_rows }}"
+    steps:
+      - name: expire_proposal
+        type: proposals.updateProposal
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: "{{ foreach.item.reason }} So this proposal can't be applied."
+        on-failure:
+          continue: true
+
+  # Rules without tests: one review each, which proposes tests from the history of the rule.
+  # Started without waiting: each review parks on its own approval gate for up to 72h.
+  - name: review_rules_without_tests
+    type: foreach
+    foreach: "${{ steps.select_rules.output.without_tests | default: consts.no_rows }}"
+    steps:
+      - name: start_review_without_tests
+        type: workflow.executeAsync
+        on-failure:
+          continue: true
+        with:
+          workflow-id: system-security-rule-tests-review
+          run-as-mode: inherit
+          inputs:
+            rule_id: "{{ foreach.item.rule.rule_id }}"
+            rule_object_id: "{{ foreach.item.rule.id }}"
+            rule_name: "{{ foreach.item.rule.name }}"
+            rule_revision: "${{ foreach.item.rule.revision }}"
+            mode: add
+            reasons: "${{ foreach.item.reasons }}"
+            test_ids: "${{ foreach.item.test_ids }}"
+            new_cases: "${{ foreach.item.new_cases }}"
+            dismissed_cases: "${{ foreach.item.dismissed_cases }}"
+            autonomy_level: "{{ inputs.autonomy_level | default: 'manual' }}"
+            parent_run_id: "{{ execution.id }}"
+
+  # Rules with tests, the oldest result first. A run stores the results, so the rule goes to
+  # the end of the line. A review runs the tests itself before the AI step.
+  - name: check_rules_with_tests
+    type: foreach
+    foreach: "${{ steps.select_rules.output.with_tests | default: consts.no_rows }}"
+    steps:
+      - name: run_tests
+        type: kibana.request
+        if: "${{ foreach.item.action == 'run' }}"
+        on-failure:
+          continue: true
+        with:
+          method: POST
+          path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_run"
+          headers:
+            kbn-xsrf: string
+            elastic-api-version: "1"
+            Content-Type: application/json
+          body:
+            rule_id: "{{ foreach.item.rule.rule_id }}"
+            test_ids: "${{ foreach.item.test_ids }}"
+
+      - name: start_review_with_tests
+        type: workflow.executeAsync
+        if: "${{ foreach.item.action == 'review' }}"
+        on-failure:
+          continue: true
+        with:
+          workflow-id: system-security-rule-tests-review
+          run-as-mode: inherit
+          inputs:
+            rule_id: "{{ foreach.item.rule.rule_id }}"
+            rule_object_id: "{{ foreach.item.rule.id }}"
+            rule_name: "{{ foreach.item.rule.name }}"
+            rule_revision: "${{ foreach.item.rule.revision }}"
+            mode: check
+            reasons: "${{ foreach.item.reasons }}"
+            test_ids: "${{ foreach.item.test_ids }}"
+            new_cases: "${{ foreach.item.new_cases }}"
+            dismissed_cases: "${{ foreach.item.dismissed_cases }}"
+            autonomy_level: "{{ inputs.autonomy_level | default: 'manual' }}"
+            parent_run_id: "{{ execution.id }}"
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      runs_requested: "${{ steps.select_rules.output.stats.runs | default: 0 }}"
+      reviews_requested: "${{ steps.select_rules.output.stats.reviews | default: 0 }}"
+      proposals_expired: "${{ steps.select_rules.output.stale_proposals | default: consts.no_rows | size }}"
+      selection_failed: false

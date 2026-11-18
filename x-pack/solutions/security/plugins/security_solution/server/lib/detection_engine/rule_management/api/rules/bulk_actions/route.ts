@@ -48,6 +48,8 @@ import {
   validateBulkDuplicateRule,
 } from '../../../logic/bulk_actions/validations';
 import { getExportByObjectIds } from '../../../logic/export/get_export_by_object_ids';
+import { createRuleTestsClient } from '../../../../rule_tests/logic/rule_tests_client';
+import { duplicateRuleTests } from '../../../../rule_tests/logic/duplicate_rule_tests';
 import { RULE_MANAGEMENT_BULK_ACTION_SOCKET_TIMEOUT_MS } from '../../constants';
 import type { BulkActionError } from './bulk_actions_response';
 import { buildBulkResponse } from './bulk_actions_response';
@@ -246,6 +248,7 @@ export const performBulkActionRoute = (
           const rulesClient = await ctx.alerting.getRulesClient();
           const exceptionsClient = ctx.lists?.getExceptionListClient();
           const savedObjectsClient = ctx.core.savedObjects.client;
+          const ruleTestsClient = createRuleTestsClient(savedObjectsClient);
           const actionsClient = ctx.actions.getActionsClient();
           const detectionRulesClient = ctx.securitySolution.getDetectionRulesClient();
           const prebuiltRuleAssetClient = createPrebuiltRuleAssetsClient(savedObjectsClient);
@@ -394,6 +397,7 @@ export const performBulkActionRoute = (
                     shouldDuplicateExceptions = body.duplicate.include_exceptions;
                     shouldDuplicateExpiredExceptions = body.duplicate.include_expired_exceptions;
                   }
+                  const shouldDuplicateTests = body.duplicate?.include_tests ?? true;
 
                   // Clone exceptions first so the rule can be created with them already
                   // attached, avoiding a follow-up update. If this throws, no rule is created.
@@ -432,6 +436,19 @@ export const performBulkActionRoute = (
                       throw createError;
                     });
 
+                  // The rule exists now. A failed copy of its tests does not fail the duplicate.
+                  if (shouldDuplicateTests) {
+                    await duplicateRuleTests({
+                      ruleTestsClient,
+                      sourceRuleId: rule.params.ruleId,
+                      targetRuleId: createdRule.params.ruleId,
+                    }).catch((error) =>
+                      logger.error(
+                        `Rule tests of rule "${rule.params.ruleId}" were not copied to its duplicate "${createdRule.params.ruleId}": ${error.message}`
+                      )
+                    );
+                  }
+
                   sendRuleDuplicateTelemetryEvent(
                     analytics,
                     { createdRule, sourceRule: rule },
@@ -455,10 +472,11 @@ export const performBulkActionRoute = (
                 rules.map(({ params }) => params.ruleId),
                 exporter,
                 request,
-                actionsClient
+                actionsClient,
+                ruleTestsClient
               );
 
-              const responseBody = `${exported.rulesNdjson}${exported.exceptionLists}${exported.actionConnectors}${exported.exportDetails}`;
+              const responseBody = `${exported.rulesNdjson}${exported.exceptionLists}${exported.actionConnectors}${exported.ruleTests}${exported.exportDetails}`;
 
               return response.ok({
                 headers: {

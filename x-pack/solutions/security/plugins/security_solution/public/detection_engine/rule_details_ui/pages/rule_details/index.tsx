@@ -127,6 +127,7 @@ import { useManualRuleRunConfirmation } from '../../../rule_gaps/components/manu
 // eslint-disable-next-line no-restricted-imports
 import { useLegacyUrlRedirect } from './use_redirect_legacy_url';
 import { RuleDetailTabs, useRuleDetailsTabs } from './use_rule_details_tabs';
+import { RuleTestsTab } from '../../../rule_tests/components/rule_tests_tab';
 import { FiltersGlobal } from '../../../../common/components/filters_global';
 import { useRuleUpdateCallout } from '../../../rule_management/hooks/use_rule_update_callout';
 import { useDeprecatedRuleDetailsCallout } from '../../../rule_management/components/rule_deprecation';
@@ -755,6 +756,9 @@ export const RuleDetailsPage = connector(
                       isViewReadOnly={!isExistingRule}
                       data-test-subj="endpointExceptionsTab"
                     />
+                  </Route>
+                  <Route path={`/rules/id/:detailName/:tabName(${RuleDetailTabs.tests})`}>
+                    <RuleTestsTab rule={rule} isReadOnly={!isExistingRule} />
                   </Route>
                   <Route
                     path={`/rules/id/:detailName/:tabName(${RuleDetailTabs.executionResults})`}

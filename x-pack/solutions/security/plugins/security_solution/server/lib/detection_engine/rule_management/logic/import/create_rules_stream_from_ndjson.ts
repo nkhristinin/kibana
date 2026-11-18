@@ -42,10 +42,12 @@ export const validateRulesStream = (): Transform => {
     exceptions: Array<ImportExceptionsListSchema | ImportExceptionListItemSchema | Error>;
     rules: Array<RuleToImportInput | Error>;
     actionConnectors: SavedObject[];
+    ruleTests: unknown[];
   }>((items) => ({
     actionConnectors: items.actionConnectors,
     exceptions: items.exceptions,
     rules: validateRules(items.rules),
+    ruleTests: items.ruleTests,
   }));
 };
 
@@ -87,8 +89,13 @@ export const sortImports = (): Transform => {
     exceptions: Array<ImportExceptionsListSchema | ImportExceptionListItemSchema | Error>;
     rules: Array<RuleToImportInput | Error>;
     actionConnectors: SavedObject[];
+    ruleTests: unknown[];
   }>(
     (acc, importItem) => {
+      // A rule test has sample events and an expected result. A rule has neither.
+      if (has('expected', importItem) && has('events', importItem)) {
+        return { ...acc, ruleTests: [...acc.ruleTests, importItem] };
+      }
       if (has('list_id', importItem) || has('item_id', importItem) || has('entries', importItem)) {
         return { ...acc, exceptions: [...acc.exceptions, importItem] };
       }
@@ -102,6 +109,7 @@ export const sortImports = (): Transform => {
       exceptions: [],
       rules: [],
       actionConnectors: [],
+      ruleTests: [],
     }
   );
 };

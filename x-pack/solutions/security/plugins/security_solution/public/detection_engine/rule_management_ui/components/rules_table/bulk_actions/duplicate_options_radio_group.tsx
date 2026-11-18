@@ -6,7 +6,16 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiRadioGroup, EuiText, EuiIconTip } from '@elastic/eui';
+import {
+  EuiCheckbox,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiRadioGroup,
+  EuiSpacer,
+  EuiText,
+  EuiIconTip,
+} from '@elastic/eui';
+import type { BulkDuplicateRules } from '../../../../../../common/api/detection_engine/rule_management';
 import { DuplicateOptions } from '../../../../../../common/detection_engine/rule_management/constants';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { bulkDuplicateRuleActions as i18n } from './translations';
@@ -79,6 +88,25 @@ export const DuplicateOptionsRadioGroup = ({
   );
 };
 
+/** The choice of the user in a duplicate confirmation: the exceptions and the rule tests. */
+export interface DuplicateConfirmation {
+  option: DuplicateOptions;
+  includeTests: boolean;
+}
+
+/** The `duplicate` options of the bulk action for a duplicate confirmation. */
+export const getDuplicatePayload = ({
+  option,
+  includeTests,
+}: DuplicateConfirmation): NonNullable<BulkDuplicateRules['duplicate']> => ({
+  include_exceptions:
+    option === DuplicateOptions.withExceptions ||
+    option === DuplicateOptions.withExceptionsExcludeExpiredExceptions,
+  include_expired_exceptions: option !== DuplicateOptions.withExceptionsExcludeExpiredExceptions,
+  include_tests: includeTests,
+});
+
+/** The duplicate options: the exceptions (radio group) and the rule tests (check box). */
 export const useDuplicateOptionsRadioGroup = ({ rulesCount }: { rulesCount: number }) => {
   const {
     exceptions: { edit: canEditExceptions },
@@ -87,15 +115,33 @@ export const useDuplicateOptionsRadioGroup = ({ rulesCount }: { rulesCount: numb
   const [selectedOption, setSelectedOption] = useState(
     canEditExceptions ? DuplicateOptions.withExceptions : DuplicateOptions.withoutExceptions
   );
+  const [includeTests, setIncludeTests] = useState(true);
+  const toggleTests = useCallback(() => setIncludeTests((current) => !current), []);
 
-  const radioGroup = (
-    <DuplicateOptionsRadioGroup
-      rulesCount={rulesCount}
-      selectedOption={selectedOption}
-      disabled={!canEditExceptions}
-      onChange={setSelectedOption}
-    />
+  const options = (
+    <>
+      <DuplicateOptionsRadioGroup
+        rulesCount={rulesCount}
+        selectedOption={selectedOption}
+        disabled={!canEditExceptions}
+        onChange={setSelectedOption}
+      />
+      <EuiSpacer size="m" />
+      <EuiCheckbox
+        id="duplicateRuleTests"
+        data-test-subj="duplicateRuleTests"
+        label={i18n.DUPLICATE_RULE_TESTS_LABEL}
+        checked={includeTests}
+        onChange={toggleTests}
+      />
+      {includeTests && (
+        <EuiText size="xs" color="subdued">
+          {i18n.DUPLICATE_RULE_TESTS_HELP}
+        </EuiText>
+      )}
+    </>
   );
 
-  return { selectedOption, radioGroup };
+  const confirmation: DuplicateConfirmation = { option: selectedOption, includeTests };
+  return { confirmation, options };
 };

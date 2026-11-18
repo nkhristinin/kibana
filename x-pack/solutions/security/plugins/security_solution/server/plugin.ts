@@ -339,7 +339,8 @@ export class Plugin implements ISecuritySolutionPlugin {
         profile: this.config.entityAnalytics.riskEngine.esqlProfiling,
         profileInterval: this.config.entityAnalytics.riskEngine.esqlProfilingInterval,
       },
-      plugins.encryptedSavedObjects?.canEncrypt === true
+      plugins.encryptedSavedObjects?.canEncrypt === true,
+      plugins.lists
     );
     registerAttachments(
       agentBuilder,
@@ -722,7 +723,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       trialCompanionDeps,
       enableDataGeneratorRoutes,
       this.platformCpsEnabled,
-      this.securityEventBus
+      this.securityEventBus,
+      plugins.workflowsManagement
     );
 
     registerEndpointRoutes(router, this.endpointContext);

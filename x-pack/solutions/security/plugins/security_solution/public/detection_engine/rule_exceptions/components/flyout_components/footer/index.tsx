@@ -24,6 +24,9 @@ export interface ExceptionFlyoutFooterProps {
   submitButtonDataTestSubjId: string;
   handleOnSubmit: () => Promise<void> | undefined;
   handleCloseFlyout: () => void;
+  /** A label in place of the default label, for example "Add anyway" after a check of the rule tests. */
+  submitButtonLabel?: string;
+  isSubmitLoading?: boolean;
 }
 
 export const ExceptionFlyoutFooter = memo(function ExceptionFlyoutFooter({
@@ -34,6 +37,8 @@ export const ExceptionFlyoutFooter = memo(function ExceptionFlyoutFooter({
   submitButtonDataTestSubjId,
   handleOnSubmit,
   handleCloseFlyout,
+  submitButtonLabel,
+  isSubmitLoading = false,
 }: ExceptionFlyoutFooterProps) {
   const addButtonMessage = useMemo(() => {
     return listType === ExceptionListTypeEnum.ENDPOINT
@@ -60,9 +65,10 @@ export const ExceptionFlyoutFooter = memo(function ExceptionFlyoutFooter({
           data-test-subj={submitButtonDataTestSubjId}
           onClick={handleOnSubmit}
           isDisabled={isSubmitButtonDisabled}
+          isLoading={isSubmitLoading}
           fill
         >
-          {submitButtonMessage}
+          {submitButtonLabel ?? submitButtonMessage}
         </EuiButton>
       </FlyoutFooterGroup>
     </EuiFlyoutFooter>

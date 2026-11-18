@@ -1,0 +1,530 @@
+version: "1"
+name: Detection Rule Tests Review
+# The candidate route reads the revision that the last review checked from this name, so the
+# name must end with "(revision <n>)".
+run-name: "Rule tests: {{ inputs.rule_name }} (revision {{ inputs.rule_revision }})"
+description: >
+  Reviews the tests of one detection rule with AI, and proposes new tests, a change of a test,
+  a removal of tests, or a fix of the rule with proof. Launched per rule by the rule tests
+  sweep. When the review finds nothing to do, it creates no proposal: the finished review is
+  the record that the rule was checked.
+enabled: true
+tags:
+  - security
+  - detection-rule-tests
+settings:
+  # This run parks in WAITING_FOR_CHILD while the proposal gate holds the decision (72h by
+  # default), so it must stay above that, with margin, like the rule tuning review.
+  timeout: "176h"
+  # Keyed per rule so a later sweep cannot start a second review of a rule whose review still
+  # runs or waits for a decision. The candidate route reads the `rule_id` from this key.
+  concurrency:
+    key: "rule-tests-review-{{ inputs.rule_id }}"
+    strategy: drop
+    max: 1
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        rule_id:
+          type: string
+          maxLength: 512
+          description: The `rule_id` of the rule. Rule tests link to it.
+        rule_object_id:
+          type: string
+          maxLength: 512
+          description: The saved object ID of the rule.
+        rule_name:
+          type: string
+          maxLength: 1024
+        rule_revision:
+          type: integer
+          minimum: 0
+          description: The revision of the rule when the sweep selected it. A proposal for another revision is not made.
+        mode:
+          type: string
+          enum: [add, check]
+          description: >-
+            "add": the rule has no tests, propose tests. "check": run the tests, then find a
+            failed test, a gap, or tests to remove.
+        reasons:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 1000
+          description: Why the sweep selected the rule.
+        test_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 256
+        new_cases:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+          description: Alerts that analysts closed after the last check, with values of the rule fields that no test has.
+        dismissed_cases:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+          description: The cases of dismissed proposals. The review does not propose them again.
+        autonomy_level:
+          type: string
+          enum: [manual]
+          default: manual
+        parent_run_id:
+          type: string
+          maxLength: 128
+          description: >-
+            Execution id of the sweep that launched this review. Recorded for
+            traceability only; no step reads it.
+      required:
+        - rule_id
+        - rule_object_id
+        - rule_name
+        - rule_revision
+        - mode
+      additionalProperties: false
+outputs:
+  - name: rule_id
+    type: string
+  - name: kind
+    type: string
+  - name: proposed
+    type: boolean
+  - name: approved
+    type: boolean
+  - name: applied
+    type: boolean
+consts:
+  # Service accounts have no display name, so the chat would show the raw account id.
+  author_name: "Rule Tests worker"
+  no_items: []
+steps:
+  - name: fetch_rule
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ inputs.rule_object_id | url_encode }}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+
+  # The rule changed or was disabled after the sweep selected it. The next sweep selects it
+  # again with the new revision. Not a completed review, so it is not a record of a check.
+  - name: stop_rule_changed
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.output.revision != inputs.rule_revision or steps.fetch_rule.output.enabled != true }}"
+    with:
+      message: "The rule changed or was disabled after the sweep selected it. The next sweep checks it again."
+
+  # Fresh results for the AI step. The run stores the results, so a rule that only needed a
+  # run goes to the end of the line too.
+  - name: run_tests
+    type: kibana.request
+    if: "${{ inputs.mode == 'check' }}"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_run"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        rule_id: "{{ inputs.rule_id }}"
+        test_ids: "${{ inputs.test_ids | default: consts.no_items }}"
+    on-failure:
+      continue: true
+
+  # No on-failure: a failed AI step fails the review, so it is not a record of a check and the
+  # next sweep tries the rule again.
+  - name: review_tests
+    type: ai.agent
+    agent-id: alertzero-thin-agent
+    # Keep in sync with ALERTZERO_BALANCED_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
+    connector-id-by-feature: alertzero_balanced
+    # plugin-id: per-Worker cost attribution; aggregate-by: ALERTZERO_INFERENCE_PARENT_FEATURE_ID.
+    plugin-id: alertzero_rule_tests_review
+    aggregate-by: alertzero_parent
+    timeout: "10m"
+    create-conversation: true
+    with:
+      author_name: "{{ consts.author_name }}"
+      # The thin agent has no skills or tools of its own. The rule-tests skill gives its tools.
+      configuration_overrides:
+        enable_elastic_capabilities: false
+        tools: []
+        skill_ids:
+          - rule-tests
+      message: |-
+        Use the [/rule-tests](skill://rule-tests) skill. You are the AlertZero rule tests
+        worker: you check the tests of one detection rule without a user. Nobody answers
+        questions, so do not ask and do not wait for a confirmation. Do not call
+        security.update_rule_test: you only propose changes, and a person approves them later.
+
+        Rule: "{{ inputs.rule_name }}", rule_id "{{ inputs.rule_id }}", revision {{ inputs.rule_revision }}.
+
+        Why the worker selected this rule:
+        {% for reason in inputs.reasons %}
+        - {{ reason }}
+        {% endfor %}
+
+        {% if inputs.mode == 'add' -%}
+        The rule has no tests. Follow "Write tests for a rule" of the skill: read the four
+        sources with security.list_rule_tests and include_history true, and find a small set of
+        good tests (about 5, 10 or less). Return kind "add_tests" with the drafts. When the
+        history of the rule gives no good case, return kind "none".
+        {%- else -%}
+        The tests ran at the start of this review, and the results are stored. Read the tests,
+        the results and the history with security.list_rule_tests and include_history true.
+        Then pick the one most important thing to do:
+        1. A test fails. Find if the rule is now wrong or the test is outdated (see "When a
+           test fails" in the skill).
+           - The rule is now wrong and an exception removes the events of the test: return
+             kind "fix_rule" with a narrower exception, and the item_id of the saved item in
+             exception_item_id. Check it first: security.propose_rule_exception, then
+             security.run_rule_tests with exception_attachment_id and replace_exception_item_id.
+           - The test is outdated: return kind "update_test" with test_id and the changed
+             events (test_events_json) or expected result. Change the expected result only
+             when an analyst decision or a change of the rule shows it.
+        2. A gap: an exception item, a change of the rule, or a new case of the analyst
+           decisions that no test checks. Return kind "add_tests" with 3 drafts or less for
+           each gap, and the gap. Keep the rule at 10 tests or less.
+        3. The rule has more than 10 tests and some check the same case: return kind
+           "remove_tests" with remove_test_ids.
+        When the tests are good, return kind "none". "Nothing to do" is a normal result.
+        {%- endif %}
+
+        New cases: alerts that analysts closed after the last check, with values of the rule
+        fields that no test has (as JSON):
+        {{ inputs.new_cases | default: consts.no_items | json }}
+
+        Do not propose these cases again, because a person dismissed them before (as JSON):
+        {{ inputs.dismissed_cases | default: consts.no_items | json }}
+
+        Drafts: give the alert_id of a real alert of the rule when an alert has the case, and
+        event_overrides for a case just outside an exception. Else give events_json: the
+        smallest JSON events with real field names and @timestamp. Give each draft an origin.
+        Fill each field of the schema. Use "" or [] for the fields of the other kinds.
+
+        Write title, summary and reasoning for an analyst who has not seen the rule, in
+        ASD-STE100 Simplified Technical English: sentences of 20 words or less, active voice,
+        no em dashes. The title is one short line. Never name the tools or skills that you used.
+        Do not write how the analyst saves or applies the change: the proposal says what
+        happens on approval.
+      schema:
+        type: object
+        properties:
+          kind:
+            type: string
+            enum: [none, add_tests, update_test, remove_tests, fix_rule]
+          title:
+            type: string
+          summary:
+            type: string
+          reasoning:
+            type: string
+            description: A markdown ordered list of the steps that led to the result.
+          confidence:
+            type: string
+            enum: [low, medium, high]
+          gap:
+            type: string
+            description: For add_tests on a rule with 10 tests or more, the gap that the drafts close.
+          drafts:
+            type: array
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                expected_outcome:
+                  type: string
+                  enum: [alert, no_alert]
+                expected_count:
+                  type: integer
+                  description: The exact number of alerts. 0 means one alert or more.
+                alert_id:
+                  type: string
+                event_overrides:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      field:
+                        type: string
+                      value:
+                        type: string
+                    required: [field, value]
+                events_json:
+                  type: string
+                origin:
+                  type: string
+              required: [name, description, expected_outcome, expected_count, alert_id, event_overrides, events_json, origin]
+          test_id:
+            type: string
+          test_events_json:
+            type: string
+          test_expected_outcome:
+            type: string
+            enum: [keep, alert, no_alert]
+          remove_test_ids:
+            type: array
+            items:
+              type: string
+          exception_item_id:
+            type: string
+          exception_name:
+            type: string
+          exception_entries:
+            type: array
+            items:
+              type: object
+              properties:
+                field:
+                  type: string
+                operator:
+                  type: string
+                  enum: [is, is_not, is_one_of, is_not_one_of, matches, does_not_match, exists, does_not_exist]
+                value:
+                  type: string
+                values:
+                  type: array
+                  items:
+                    type: string
+              required: [field, operator, value, values]
+        required: [kind, title, summary, reasoning, confidence, gap, drafts, test_id, test_events_json, test_expected_outcome, remove_test_ids, exception_item_id, exception_name, exception_entries]
+
+  # TypeScript checks the answer: drafts get the events of their alerts, cases that a test or a
+  # dismissed proposal has are removed, the soft limit applies, and the drafts, a changed test
+  # or a proposed exception run on the saved rule. The results are the proof in the proposal.
+  - name: build_proposal
+    type: kibana.request
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_maintenance_proposal"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        rule_id: "{{ inputs.rule_id }}"
+        rule_revision: "${{ inputs.rule_revision }}"
+        kind: "{{ steps.review_tests.output.structured_output.kind }}"
+        title: "{{ steps.review_tests.output.structured_output.title }}"
+        summary: "{{ steps.review_tests.output.structured_output.summary }}"
+        reasoning: "{{ steps.review_tests.output.structured_output.reasoning }}"
+        confidence: "{{ steps.review_tests.output.structured_output.confidence | default: 'medium' }}"
+        reasons: "${{ inputs.reasons | default: consts.no_items }}"
+        gap: "{{ steps.review_tests.output.structured_output.gap }}"
+        drafts: "${{ steps.review_tests.output.structured_output.drafts | default: consts.no_items }}"
+        test_id: "{{ steps.review_tests.output.structured_output.test_id }}"
+        test_events_json: "{{ steps.review_tests.output.structured_output.test_events_json }}"
+        test_expected_outcome: "{{ steps.review_tests.output.structured_output.test_expected_outcome | default: 'keep' }}"
+        remove_test_ids: "${{ steps.review_tests.output.structured_output.remove_test_ids | default: consts.no_items }}"
+        exception_item_id: "{{ steps.review_tests.output.structured_output.exception_item_id }}"
+        exception_name: "{{ steps.review_tests.output.structured_output.exception_name }}"
+        exception_entries: "${{ steps.review_tests.output.structured_output.exception_entries | default: consts.no_items }}"
+        dismissed_cases: "${{ inputs.dismissed_cases | default: consts.no_items }}"
+
+  # Nothing to propose: the review ends here, completed. Its finish time and the revision in its
+  # run name are the record that the rule was checked.
+  - name: stop_nothing_to_do
+    type: workflow.output
+    if: "${{ steps.build_proposal.output.proposal == null }}"
+    status: completed
+    with:
+      rule_id: "{{ inputs.rule_id }}"
+      kind: none
+      proposed: false
+      approved: false
+      applied: false
+
+  # Human-facing record of the proposal, separate from the conversation of the AI step. Public
+  # so anyone in the space can pick it up. Created only when there is something to propose.
+  - name: create_investigation
+    type: ai.conversation.create
+    with:
+      title: "Rule tests: {{ inputs.rule_name }}"
+      access_control:
+        access_mode: public
+      template_id: investigation
+      metadata:
+        status: open
+        description: "{{ steps.build_proposal.output.proposal.title }}"
+        workflow_execution_ids: ["{{ execution.id }}"]
+
+  - name: attach_rule
+    type: ai.attachment.add
+    with:
+      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      id: "rule-under-test"
+      type: security.rule
+      origin: "{{ inputs.rule_object_id }}"
+      data:
+        text: "{{ steps.fetch_rule.output | json }}"
+        attachmentLabel: "{{ steps.fetch_rule.output.name }}"
+      description: "Rule: {{ steps.fetch_rule.output.name }}"
+      render_inline: true
+    on-failure:
+      continue: true
+
+  # The proposed tests with their events and their results on the saved rule.
+  - name: attach_drafts
+    type: ai.attachment.add
+    if: "${{ steps.build_proposal.output.proposal.drafts_card != null }}"
+    with:
+      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      id: "proposed-rule-tests"
+      type: security.rule.test_drafts
+      data: "${{ steps.build_proposal.output.proposal.drafts_card }}"
+      description: "Proposed rule tests: {{ inputs.rule_name }}"
+      render_inline: true
+    on-failure:
+      continue: true
+
+  - name: attach_exception
+    type: ai.attachment.add
+    if: "${{ steps.build_proposal.output.proposal.exception_card != null }}"
+    with:
+      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      id: "proposed-exception"
+      type: security.exception
+      data: "${{ steps.build_proposal.output.proposal.exception_card }}"
+      description: "Proposed exception for rule: {{ inputs.rule_name }}"
+      render_inline: true
+    on-failure:
+      continue: true
+
+  # One gate call for each kind, because the action workflow id must be literal. A fix of the
+  # rule has no action: the analyst applies it in the rule exception flyout, which runs the
+  # tests before it saves. Its action input keeps the rule and the case for the worker.
+  - name: propose
+    type: switch
+    expression: "{{ steps.build_proposal.output.proposal.kind }}"
+    cases:
+      - match: add_tests
+        steps:
+          - name: propose_add_tests
+            type: workflow.execute
+            with:
+              workflow-id: system-create-alertzero-proposal
+              run-as-mode: inherit
+              inputs:
+                conversationId: "{{ steps.create_investigation.output.conversation_id }}"
+                title: "{{ steps.build_proposal.output.proposal.title }}"
+                comment: "{{ steps.build_proposal.output.proposal.comment }}"
+                actionWorkflowId: system-alertzero-action-save-rule-tests
+                actionInput: "${{ steps.build_proposal.output.proposal.action_input }}"
+                impact: "{{ steps.build_proposal.output.proposal.impact }}"
+                confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
+                category: configure
+                autoApprove: false
+      - match: update_test
+        steps:
+          - name: propose_update_test
+            type: workflow.execute
+            with:
+              workflow-id: system-create-alertzero-proposal
+              run-as-mode: inherit
+              inputs:
+                conversationId: "{{ steps.create_investigation.output.conversation_id }}"
+                title: "{{ steps.build_proposal.output.proposal.title }}"
+                comment: "{{ steps.build_proposal.output.proposal.comment }}"
+                actionWorkflowId: system-alertzero-action-update-rule-test
+                actionInput: "${{ steps.build_proposal.output.proposal.action_input }}"
+                impact: "{{ steps.build_proposal.output.proposal.impact }}"
+                confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
+                category: configure
+                autoApprove: false
+      - match: remove_tests
+        steps:
+          - name: propose_remove_tests
+            type: workflow.execute
+            with:
+              workflow-id: system-create-alertzero-proposal
+              run-as-mode: inherit
+              inputs:
+                conversationId: "{{ steps.create_investigation.output.conversation_id }}"
+                title: "{{ steps.build_proposal.output.proposal.title }}"
+                comment: "{{ steps.build_proposal.output.proposal.comment }}"
+                actionWorkflowId: system-alertzero-action-delete-rule-tests
+                actionInput: "${{ steps.build_proposal.output.proposal.action_input }}"
+                impact: "{{ steps.build_proposal.output.proposal.impact }}"
+                confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
+                category: configure
+                autoApprove: false
+    default:
+      - name: propose_fix_rule
+        type: workflow.execute
+        with:
+          workflow-id: system-create-alertzero-proposal
+          run-as-mode: inherit
+          inputs:
+            conversationId: "{{ steps.create_investigation.output.conversation_id }}"
+            title: "{{ steps.build_proposal.output.proposal.title }}"
+            comment: "{{ steps.build_proposal.output.proposal.comment }}"
+            actionInput: "${{ steps.build_proposal.output.proposal.action_input }}"
+            impact: "{{ steps.build_proposal.output.proposal.impact }}"
+            confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
+            # No action, so no inherited category, and the queue drops an uncategorised proposal.
+            category: configure
+
+  # `decision` is what the analyst concluded, `status` is how far the action got.
+  - name: record_decision
+    type: data.set
+    with:
+      approved: >-
+        ${{ steps.propose_add_tests.output.decision == 'approved'
+          or steps.propose_update_test.output.decision == 'approved'
+          or steps.propose_remove_tests.output.decision == 'approved'
+          or steps.propose_fix_rule.output.decision == 'approved' }}
+      dismissed: >-
+        ${{ steps.propose_add_tests.output.decision == 'dismissed'
+          or steps.propose_update_test.output.decision == 'dismissed'
+          or steps.propose_remove_tests.output.decision == 'dismissed'
+          or steps.propose_fix_rule.output.decision == 'dismissed' }}
+      applied: >-
+        ${{ steps.propose_add_tests.output.status == 'succeeded'
+          or steps.propose_update_test.output.status == 'succeeded'
+          or steps.propose_remove_tests.output.status == 'succeeded' }}
+
+  # A gate timeout leaves the investigation open on purpose: nobody decided.
+  - name: close_investigation_approved
+    type: ai.conversation.metadata.patch
+    if: "${{ steps.record_decision.output.approved == true }}"
+    with:
+      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      updates:
+        status: closed
+        close_reason: resolved
+    on-failure:
+      continue: true
+
+  - name: close_investigation_dismissed
+    type: ai.conversation.metadata.patch
+    if: "${{ steps.record_decision.output.dismissed == true }}"
+    with:
+      conversation_id: "{{ steps.create_investigation.output.conversation_id }}"
+      updates:
+        status: closed
+        close_reason: other
+    on-failure:
+      continue: true
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      rule_id: "{{ inputs.rule_id }}"
+      kind: "{{ steps.build_proposal.output.proposal.kind }}"
+      proposed: true
+      approved: "${{ steps.record_decision.output.approved == true }}"
+      applied: "${{ steps.record_decision.output.applied == true }}"

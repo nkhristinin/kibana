@@ -21,6 +21,7 @@ import { getExportByObjectIds } from '../../../logic/export/get_export_by_object
 import { getExportAll } from '../../../logic/export/get_export_all';
 import { buildSiemResponse } from '../../../../routes/utils';
 import { RULE_MANAGEMENT_IMPORT_EXPORT_SOCKET_TIMEOUT_MS } from '../../constants';
+import { createRuleTestsClient } from '../../../../rule_tests/logic/rule_tests_client';
 
 export const exportRulesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -65,6 +66,7 @@ export const exportRulesRoute = (
         const rulesClient = await ctx.alerting.getRulesClient();
         const exceptionsClient = ctx.lists?.getExceptionListClient();
         const actionsClient = ctx.actions.getActionsClient();
+        const ruleTestsClient = createRuleTestsClient(ctx.core.savedObjects.client);
 
         const { getExporter, getClient } = ctx.core.savedObjects;
 
@@ -100,19 +102,21 @@ export const exportRulesRoute = (
                   request.body.objects.map((obj) => obj.rule_id),
                   actionsExporter,
                   request,
-                  actionsClient
+                  actionsClient,
+                  ruleTestsClient
                 )
               : await getExportAll(
                   rulesClient,
                   exceptionsClient,
                   actionsExporter,
                   request,
-                  actionsClient
+                  actionsClient,
+                  ruleTestsClient
                 );
 
           const responseBody = request.query.exclude_export_details
             ? exportedRulesAndReferences.rulesNdjson
-            : `${exportedRulesAndReferences.rulesNdjson}${exportedRulesAndReferences.exceptionLists}${exportedRulesAndReferences.actionConnectors}${exportedRulesAndReferences.exportDetails}`;
+            : `${exportedRulesAndReferences.rulesNdjson}${exportedRulesAndReferences.exceptionLists}${exportedRulesAndReferences.actionConnectors}${exportedRulesAndReferences.ruleTests}${exportedRulesAndReferences.exportDetails}`;
 
           return response.ok({
             headers: {

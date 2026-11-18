@@ -21,6 +21,9 @@ interface EsFieldSelectorProps extends FieldBaseProps {
   placeholder: string;
   acceptsCustomOptions?: boolean;
   showMappingConflicts?: boolean;
+  /** Moves the focus to the field input when the selector mounts. */
+  autoFocus?: boolean;
+  compressed?: boolean;
   'aria-label'?: string;
 }
 
@@ -37,6 +40,8 @@ export function EsFieldSelector({
   selectedField,
   acceptsCustomOptions = false,
   showMappingConflicts = false,
+  autoFocus,
+  compressed,
   'aria-label': ariaLabel,
 }: EsFieldSelectorProps): JSX.Element {
   const {
@@ -80,6 +85,8 @@ export function EsFieldSelector({
         })}
         fullWidth
         renderOption={renderFields}
+        autoFocus={autoFocus}
+        compressed={compressed}
         aria-label={ariaLabel}
       />
     );
@@ -101,6 +108,8 @@ export function EsFieldSelector({
       style={fieldWidth}
       fullWidth
       renderOption={renderFields}
+      autoFocus={autoFocus}
+      compressed={compressed}
       aria-label={ariaLabel}
     />
   );

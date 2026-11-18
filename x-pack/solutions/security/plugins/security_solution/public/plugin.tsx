@@ -97,6 +97,7 @@ import {
   registerExceptionAttachment,
   registerRuleAttachment,
   registerRulePreviewAttachment,
+  registerRuleTestsAttachment,
   registerSiemMigrationRuleItemsAttachment,
   registerInvestigationTimelineAttachment,
   registerInvestigationIocsAttachment,
@@ -436,6 +437,12 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         });
       }
       registerExceptionAttachment({ attachments: plugins.agentBuilder.attachments });
+      registerRuleTestsAttachment({
+        attachments: plugins.agentBuilder.attachments,
+        application: core.application,
+        getServices: () => this.getDiscoverFlyoutServices(coreSetup),
+        getStore: () => this.getDiscoverFlyoutStore(coreSetup),
+      });
       registerEntityAttachment({
         attachments: plugins.agentBuilder.attachments,
         application: core.application,

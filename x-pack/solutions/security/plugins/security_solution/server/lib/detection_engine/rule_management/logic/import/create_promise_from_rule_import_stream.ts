@@ -21,6 +21,8 @@ export interface RuleImportStreamResult {
   rules: RuleFromImportStream[];
   exceptions: Array<ImportExceptionsListSchema | ImportExceptionListItemSchema>;
   actionConnectors: SavedObject[];
+  /** The rule test lines. `importRuleTests` validates them. */
+  ruleTests: unknown[];
 }
 
 /**

@@ -121,6 +121,28 @@ import type {
   RulePreviewResponse,
 } from './detection_engine/rule_preview/rule_preview.gen';
 import type {
+  BuildRuleTestsMaintenanceProposalRequestBodyInput,
+  BuildRuleTestsMaintenanceProposalResponse,
+  CreateRuleTestRequestBodyInput,
+  CreateRuleTestResponse,
+  DeleteRuleTestRequestParamsInput,
+  FindRuleTestsRequestQueryInput,
+  FindRuleTestsResponse,
+  GetFailedRuleTestsByRuleResponse,
+  GetRuleTestRequestParamsInput,
+  GetRuleTestResponse,
+  GetRuleTestAlertEventsRequestQueryInput,
+  GetRuleTestAlertEventsResponse,
+  GetRuleTestsMaintenanceCandidatesResponse,
+  RunRuleTestsRequestBodyInput,
+  RunRuleTestsResponse,
+  SaveRuleTestResultsRequestBodyInput,
+  SaveRuleTestResultsResponse,
+  UpdateRuleTestRequestParamsInput,
+  UpdateRuleTestRequestBodyInput,
+  UpdateRuleTestResponse,
+} from './detection_engine/rule_tests/rule_tests.gen';
+import type {
   CreateAlertsMigrationRequestBodyInput,
   CreateAlertsMigrationResponse,
 } from './detection_engine/signals_migration/create_signals_migration/create_signals_migration.gen';
@@ -658,6 +680,27 @@ is added to its existing source labels instead.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Checks the answer of the AI review of one rule and builds the proposal for AlertZero. Draft tests get
+the events of their alerts. Drafts with a case (the values of the rule fields) that a test or a
+dismissed proposal has are removed, and AI drafts keep the rule at 10 tests or less. The drafts, a
+changed test or a proposed exception run on the saved rule, and the results are the proof in the
+proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
+
+    */
+  async buildRuleTestsMaintenanceProposal(props: BuildRuleTestsMaintenanceProposalProps) {
+    this.log.info(`${new Date().toISOString()} Calling API BuildRuleTestsMaintenanceProposal`);
+    return this.kbnClient
+      .request<BuildRuleTestsMaintenanceProposalResponse>({
+        path: '/internal/detection_engine/rule_tests/_maintenance_proposal',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * **Deprecated in 9.4.0.** Use the Entity Store APIs to bulk assign asset criticality.
 
 Bulk upsert up to 1000 asset criticality records.
@@ -1035,6 +1078,19 @@ For detailed information on Kibana actions and alerting, and additional API call
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  async createRuleTest(props: CreateRuleTestProps) {
+    this.log.info(`${new Date().toISOString()} Calling API CreateRuleTest`);
+    return this.kbnClient
+      .request<CreateRuleTestResponse>({
+        path: '/internal/detection_engine/rule_tests',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
   /**
    * Parses Microsoft Sentinel ARM template JSON export and adds rules to an existing migration
    */
@@ -1317,6 +1373,18 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
     return this.kbnClient
       .request({
         path: replaceParams('/internal/siem_migrations/rules/{migration_id}', props.params),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'DELETE',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  async deleteRuleTest(props: DeleteRuleTestProps) {
+    this.log.info(`${new Date().toISOString()} Calling API DeleteRuleTest`);
+    return this.kbnClient
+      .request({
+        path: replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
@@ -1728,6 +1796,23 @@ finishes and then call this operation once.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+   * Returns all tests of the rule with the given `rule_id`, with the last result of each test. The list has no events and indicators. Get one test for them.
+   */
+  async findRuleTests(props: FindRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API FindRuleTests`);
+    return this.kbnClient
+      .request<FindRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+
+        query: props.query,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Retrieves the dashboard migrations stats for all migrations stored in the system
    */
   async getAllDashboardMigrationsStats() {
@@ -2034,6 +2119,24 @@ Get an entity source configuration by ID.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Returns the rules that have tests with a failed last result, and the number of failed tests of each rule.
+One saved objects search with a terms aggregation on `rule_id`. A failed result can be for an older
+revision of the rule.
+
+    */
+  async getFailedRuleTestsByRule() {
+    this.log.info(`${new Date().toISOString()} Calling API GetFailedRuleTestsByRule`);
+    return this.kbnClient
+      .request<GetFailedRuleTestsByRuleResponse>({
+        path: '/internal/detection_engine/rule_tests/_failed_by_rule',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * Returns Security Timeline notes as saved objects.
 
 **Query modes (mutually exclusive branches on the server):**
@@ -2289,6 +2392,62 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
           '/internal/siem_migrations/rules/{migration_id}/translation_stats',
           props.params
         ),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+   * Returns the test with its events, indicators and last result.
+   */
+  async getRuleTest(props: GetRuleTestProps) {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleTest`);
+    return this.kbnClient
+      .request<GetRuleTestResponse>({
+        path: replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Reads the source events of a detection alert, as the current user. For an EQL sequence alert, returns
+the events of all steps of the sequence. Threshold and aggregating ES|QL alerts have no source events.
+For an indicator match alert, also returns the matched indicator documents.
+
+    */
+  async getRuleTestAlertEvents(props: GetRuleTestAlertEventsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleTestAlertEvents`);
+    return this.kbnClient
+      .request<GetRuleTestAlertEventsResponse>({
+        path: '/internal/detection_engine/rule_tests/_alert_events',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+
+        query: props.query,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
+get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
+(20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
+fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
+Rules where nothing changed are not returned. The response also gives the pending proposals of the
+worker that are stale because their rule changed or was deleted.
+
+    */
+  async getRuleTestsMaintenanceCandidates() {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleTestsMaintenanceCandidates`);
+    return this.kbnClient
+      .request<GetRuleTestsMaintenanceCandidatesResponse>({
+        path: '/internal/detection_engine/rule_tests/_maintenance_candidates',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
@@ -3206,6 +3365,30 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Runs the rule once on the events of each test, in a temporary index, and compares the alert count
+with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
+(the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
+Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+run gets the status `error` with the reason; the other tests still run.
+The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
+when each test ends, and at the end.
+
+    */
+  async runRuleTests(props: RunRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API RunRuleTests`);
+    return this.kbnClient
+      .request<RunRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests/_run',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Run a script on a host. Currently supported only for some agent types.
    */
   async runScriptAction(props: RunScriptActionProps) {
@@ -3215,6 +3398,25 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
         path: '/api/endpoint/action/run_script',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Stores the results of a run on a changed rule that is now saved. Kibana compares `rule_fingerprint`
+with the saved rule. When they are equal, the results get the current rule revision and are stored on
+the tests that did not change since the run. Otherwise nothing is stored.
+
+    */
+  async saveRuleTestResults(props: SaveRuleTestResultsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API SaveRuleTestResults`);
+    return this.kbnClient
+      .request<SaveRuleTestResultsResponse>({
+        path: '/internal/detection_engine/rule_tests/_save_results',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
         body: props.body,
@@ -3766,6 +3968,22 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+   * Replaces the name, description, expected result, events and source of the test. The last result is cleared.
+   */
+  async updateRuleTest(props: UpdateRuleTestProps) {
+    this.log.info(`${new Date().toISOString()} Calling API UpdateRuleTest`);
+    return this.kbnClient
+      .request<UpdateRuleTestResponse>({
+        path: replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'PUT',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
    */
   async updateWatchlist(props: UpdateWatchlistProps) {
@@ -3941,6 +4159,9 @@ export interface AssignWatchlistEntitiesProps {
   params: AssignWatchlistEntitiesRequestParamsInput;
   body: AssignWatchlistEntitiesRequestBodyInput;
 }
+export interface BuildRuleTestsMaintenanceProposalProps {
+  body: BuildRuleTestsMaintenanceProposalRequestBodyInput;
+}
 export interface BulkUpsertAssetCriticalityRecordsProps {
   body: BulkUpsertAssetCriticalityRecordsRequestBodyInput;
 }
@@ -3992,6 +4213,9 @@ export interface CreateRuleMigrationRulesProps {
   params: CreateRuleMigrationRulesRequestParamsInput;
   body: CreateRuleMigrationRulesRequestBodyInput;
 }
+export interface CreateRuleTestProps {
+  body: CreateRuleTestRequestBodyInput;
+}
 export interface CreateSentinelRuleMigrationRulesProps {
   params: CreateSentinelRuleMigrationRulesRequestParamsInput;
   body: CreateSentinelRuleMigrationRulesRequestBodyInput;
@@ -4040,6 +4264,9 @@ export interface DeleteRuleProps {
 }
 export interface DeleteRuleMigrationProps {
   params: DeleteRuleMigrationRequestParamsInput;
+}
+export interface DeleteRuleTestProps {
+  params: DeleteRuleTestRequestParamsInput;
 }
 export interface DeleteTimelinesProps {
   body: DeleteTimelinesRequestBodyInput;
@@ -4108,6 +4335,9 @@ export interface FindAssetCriticalityRecordsProps {
 }
 export interface FindRulesProps {
   query: FindRulesRequestQueryInput;
+}
+export interface FindRuleTestsProps {
+  query: FindRuleTestsRequestQueryInput;
 }
 export interface GetAllTranslationStatsDashboardMigrationProps {
   params: GetAllTranslationStatsDashboardMigrationRequestParamsInput;
@@ -4187,6 +4417,12 @@ export interface GetRuleMigrationStatsProps {
 }
 export interface GetRuleMigrationTranslationStatsProps {
   params: GetRuleMigrationTranslationStatsRequestParamsInput;
+}
+export interface GetRuleTestProps {
+  params: GetRuleTestRequestParamsInput;
+}
+export interface GetRuleTestAlertEventsProps {
+  query: GetRuleTestAlertEventsRequestQueryInput;
 }
 export interface GetTimelineProps {
   query: GetTimelineRequestQueryInput;
@@ -4307,8 +4543,14 @@ export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
 }
+export interface RunRuleTestsProps {
+  body: RunRuleTestsRequestBodyInput;
+}
 export interface RunScriptActionProps {
   body: RunScriptActionRequestBodyInput;
+}
+export interface SaveRuleTestResultsProps {
+  body: SaveRuleTestResultsRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;
@@ -4409,6 +4651,10 @@ export interface UpdateRuleMigrationIndexPatternProps {
 export interface UpdateRuleMigrationRulesProps {
   params: UpdateRuleMigrationRulesRequestParamsInput;
   body: UpdateRuleMigrationRulesRequestBodyInput;
+}
+export interface UpdateRuleTestProps {
+  params: UpdateRuleTestRequestParamsInput;
+  body: UpdateRuleTestRequestBodyInput;
 }
 export interface UpdateWatchlistProps {
   params: UpdateWatchlistRequestParamsInput;

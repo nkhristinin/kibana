@@ -65,6 +65,7 @@ import {
   gapStatusTooltipFilled,
 } from './translations';
 import { RuleDetailTabs } from '../../../rule_details_ui/pages/rule_details/use_rule_details_tabs';
+import type { DuplicateConfirmation } from './bulk_actions/duplicate_options_radio_group';
 
 export type TableColumn = EuiBasicTableColumn<Rule> | EuiTableActionsColumnType<Rule>;
 
@@ -77,7 +78,7 @@ interface ColumnsProps {
 }
 
 interface ActionColumnsProps {
-  showExceptionsDuplicateConfirmation: () => Promise<string | null>;
+  showExceptionsDuplicateConfirmation: () => Promise<DuplicateConfirmation | null>;
   showManualRuleRunConfirmation: () => Promise<TimeRange | null>;
   confirmDeletion: () => Promise<boolean>;
 }

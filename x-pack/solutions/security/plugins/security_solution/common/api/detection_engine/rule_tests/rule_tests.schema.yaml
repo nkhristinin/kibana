@@ -1,0 +1,1171 @@
+openapi: 3.0.0
+info:
+  title: Rule tests API endpoints
+  version: '1'
+paths:
+  /internal/detection_engine/rule_tests:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: FindRuleTests
+      summary: List the tests of a detection rule
+      description: Returns all tests of the rule with the given `rule_id`, with the last result of each test. The list has no events and indicators. Get one test for them.
+      tags:
+        - Rule tests API
+      parameters:
+        - name: rule_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/RuleTestRuleId'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - tests
+                  - total
+                properties:
+                  tests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestSummary'
+                  total:
+                    type: integer
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: CreateRuleTest
+      summary: Create a test for a detection rule
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleTestCreateProps'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleTest'
+
+  /internal/detection_engine/rule_tests/{id}:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleTest
+      summary: Get a rule test
+      description: Returns the test with its events, indicators and last result.
+      tags:
+        - Rule tests API
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/RuleTestId'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleTest'
+    put:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: UpdateRuleTest
+      summary: Update a rule test
+      description: Replaces the name, description, expected result, events and source of the test. The last result is cleared.
+      tags:
+        - Rule tests API
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/RuleTestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleTestUpdateProps'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleTest'
+    delete:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: DeleteRuleTest
+      summary: Delete a rule test
+      tags:
+        - Rule tests API
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/RuleTestId'
+      responses:
+        '200':
+          description: Successful response.
+
+  /internal/detection_engine/rule_tests/_run:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: RunRuleTests
+      summary: Run rule tests
+      description: |
+        Runs the rule once on the events of each test, in a temporary index, and compares the alert count
+        with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
+        (the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
+        Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+        run gets the status `error` with the reason; the other tests still run.
+        The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+        response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
+        when each test ends, and at the end.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rule_id
+              properties:
+                rule_id:
+                  $ref: '#/components/schemas/RuleTestRuleId'
+                test_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RuleTestId'
+                  maxItems: 100
+                stream:
+                  type: boolean
+                  description: Send the results as NDJSON lines while the tests run (`RuleTestRunStreamLine`).
+                draft:
+                  $ref: '#/components/schemas/RuleTestDraft'
+                rule:
+                  $ref: '../model/rule_schema/rule_schemas.schema.yaml#/components/schemas/RuleCreateProps'
+                  description: A changed rule that is not saved, as the rule edit form has it. The tests run on it. The results are not stored.
+                exception_items:
+                  type: array
+                  description: Exception items that are not saved. An item with the `item_id` of a saved item of the rule replaces it. Other items are new. The results are not stored.
+                  items:
+                    $ref: '#/components/schemas/RuleTestExceptionItem'
+                  maxItems: 100
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                  - rule_fingerprint
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestRunResult'
+                  rule_fingerprint:
+                    type: string
+                    description: A hash of the detection logic of the rule that the tests ran on. After a save of the same rule, send it with the results to `_save_results`.
+
+  /internal/detection_engine/rule_tests/_save_results:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: SaveRuleTestResults
+      summary: Store results of a run on a changed rule after the rule is saved
+      description: |
+        Stores the results of a run on a changed rule that is now saved. Kibana compares `rule_fingerprint`
+        with the saved rule. When they are equal, the results get the current rule revision and are stored on
+        the tests that did not change since the run. Otherwise nothing is stored.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rule_id
+                - rule_fingerprint
+                - results
+              properties:
+                rule_id:
+                  $ref: '#/components/schemas/RuleTestRuleId'
+                rule_fingerprint:
+                  type: string
+                  maxLength: 128
+                results:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RuleTestRunResult'
+                  maxItems: 100
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - saved
+                properties:
+                  saved:
+                    type: integer
+                    description: The number of stored results.
+
+  /internal/detection_engine/rule_tests/_failed_by_rule:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetFailedRuleTestsByRule
+      summary: Rules with failed tests
+      description: |
+        Returns the rules that have tests with a failed last result, and the number of failed tests of each rule.
+        One saved objects search with a terms aggregation on `rule_id`. A failed result can be for an older
+        revision of the rule.
+      tags:
+        - Rule tests API
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - rules
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - rule_id
+                        - failed_tests
+                      properties:
+                        rule_id:
+                          $ref: '#/components/schemas/RuleTestRuleId'
+                        failed_tests:
+                          type: integer
+                          minimum: 1
+
+  /internal/detection_engine/rule_tests/_maintenance_candidates:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleTestsMaintenanceCandidates
+      summary: Rules for the rule tests maintenance worker
+      description: |
+        Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
+        get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
+        (20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
+        fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
+        Rules where nothing changed are not returned. The response also gives the pending proposals of the
+        worker that are stale because their rule changed or was deleted.
+      tags:
+        - Rule tests API
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - without_tests
+                  - with_tests
+                  - stale_proposals
+                  - stats
+                properties:
+                  without_tests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestsMaintenanceCandidate'
+                  with_tests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestsMaintenanceCandidate'
+                  stale_proposals:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestsMaintenanceStaleProposal'
+                  stats:
+                    $ref: '#/components/schemas/RuleTestsMaintenanceStats'
+
+  /internal/detection_engine/rule_tests/_maintenance_proposal:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: BuildRuleTestsMaintenanceProposal
+      summary: Build the proposal of an AI review of the rule tests maintenance worker
+      description: |
+        Checks the answer of the AI review of one rule and builds the proposal for AlertZero. Draft tests get
+        the events of their alerts. Drafts with a case (the values of the rule fields) that a test or a
+        dismissed proposal has are removed, and AI drafts keep the rule at 10 tests or less. The drafts, a
+        changed test or a proposed exception run on the saved rule, and the results are the proof in the
+        proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleTestsMaintenanceReview'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - proposal
+                  - notes
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/RuleTestsMaintenanceProposal'
+                    nullable: true
+                  notes:
+                    type: array
+                    description: Why drafts or changes of the review were not proposed.
+                    items:
+                      type: string
+
+  /internal/detection_engine/rule_tests/_alert_events:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleTestAlertEvents
+      summary: Get the source events of an alert
+      description: |
+        Reads the source events of a detection alert, as the current user. For an EQL sequence alert, returns
+        the events of all steps of the sequence. Threshold and aggregating ES|QL alerts have no source events.
+        For an indicator match alert, also returns the matched indicator documents.
+      tags:
+        - Rule tests API
+      parameters:
+        - name: alert_id
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - events
+                properties:
+                  events:
+                    $ref: '#/components/schemas/RuleTestEvents'
+                  indicators:
+                    $ref: '#/components/schemas/RuleTestIndicators'
+                  missing_documents:
+                    type: integer
+                    minimum: 0
+                    description: The number of source events and indicators of the alert that Kibana could not read. They can be deleted, or the user cannot read their index.
+
+components:
+  schemas:
+    RuleTestId:
+      type: string
+      minLength: 1
+      maxLength: 256
+      description: The saved object ID of the rule test.
+
+    RuleTestRuleId:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: The stable `rule_id` of the rule that the test belongs to. It does not change when the rule is edited or upgraded.
+
+    RuleTestName:
+      type: string
+      minLength: 1
+      maxLength: 256
+
+    RuleTestDescription:
+      type: string
+      maxLength: 2000
+
+    RuleTestEvent:
+      type: object
+      description: One source document. `_index` is the index that the document came from. The run copies the field types of this index.
+      required:
+        - _source
+      properties:
+        _index:
+          type: string
+          maxLength: 512
+        _source:
+          type: object
+          additionalProperties: true
+
+    RuleTestEvents:
+      type: array
+      items:
+        $ref: '#/components/schemas/RuleTestEvent'
+      maxItems: 100
+
+    RuleTestIndicator:
+      type: object
+      description: One threat indicator document for an indicator match rule. The run writes `@timestamp` from `days_before_run`, because the threat query of the rule compares indicator times with the real time of the run.
+      required:
+        - _source
+      properties:
+        _index:
+          type: string
+          maxLength: 512
+        _source:
+          type: object
+          additionalProperties: true
+        days_before_run:
+          type: integer
+          minimum: 0
+          maximum: 3650
+          description: The age of the indicator at the run. The default is 1.
+
+    RuleTestIndicators:
+      type: array
+      items:
+        $ref: '#/components/schemas/RuleTestIndicator'
+      maxItems: 100
+
+    RuleTestExpectedOutcome:
+      type: string
+      enum:
+        - alert
+        - no_alert
+
+    RuleTestExpected:
+      type: object
+      required:
+        - outcome
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RuleTestExpectedOutcome'
+        count:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: The exact number of alerts. Without it, an `alert` test passes with one alert or more.
+
+    RuleTestSourceType:
+      type: string
+      description: Where the events came from. `manual` events are written in the test editor. `agent` tests are written by the AI agent.
+      enum:
+        - manual
+        - paste
+        - alert
+        - agent
+
+    RuleTestSource:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/RuleTestSourceType'
+        alert_id:
+          type: string
+          maxLength: 512
+
+    RuleTestStatus:
+      type: string
+      enum:
+        - passed
+        - failed
+        - error
+
+    RuleTestAlert:
+      type: object
+      description: A short copy of one alert that the rule created in the run.
+      required:
+        - timestamp
+      properties:
+        timestamp:
+          type: string
+        reason:
+          type: string
+        suppressed_count:
+          type: integer
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+
+    RuleTestEventCheck:
+      type: object
+      description: The check of one event alone against the query of the rule.
+      required:
+        - position
+      properties:
+        position:
+          type: integer
+          minimum: 1
+        matches_query:
+          type: boolean
+          description: True when the event matches the query of the rule alone, before exceptions and suppression. Not set when Kibana cannot check the event alone (sequences, aggregating ES|QL).
+        in_lookback:
+          type: boolean
+          description: True when the event is inside the look-back of the rule run.
+        in_history_window:
+          type: boolean
+          description: For new terms rules, true when the event is before the look-back and inside the history window of the rule.
+
+    RuleTestExceptionMatch:
+      type: object
+      description: An exception item of the rule that matches one or more test events. The rule does not make alerts from these events.
+      required:
+        - list_id
+        - list_name
+        - list_type
+        - item_id
+        - item_name
+        - conditions
+        - positions
+      properties:
+        list_id:
+          type: string
+        list_name:
+          type: string
+        list_type:
+          type: string
+          description: '`endpoint` is for all Endpoint lists.'
+          enum:
+            - detection
+            - rule_default
+            - endpoint
+        item_id:
+          type: string
+        item_name:
+          type: string
+        conditions:
+          type: string
+          description: The entries of the exception item in words, for example "user.name is a.kowalski".
+        positions:
+          type: array
+          description: The positions of the test events that the exception item matches. The first event is 1.
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 100
+
+    RuleTestResult:
+      type: object
+      required:
+        - status
+        - alerts_count
+        - reason
+        - alerts
+        - errors
+        - warnings
+        - executed_at
+      properties:
+        status:
+          $ref: '#/components/schemas/RuleTestStatus'
+        alerts_count:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleTestAlert'
+        errors:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        rule_revision:
+          type: integer
+          minimum: 0
+        rule_object_id:
+          type: string
+          maxLength: 256
+          description: The saved object ID of the rule in the run. A prebuilt rule upgrade that changes the rule type creates a new rule object, with a new ID. The result is current only when this ID and the revision are the same as now.
+        rule_version:
+          type: integer
+          minimum: 1
+          description: The version of the rule in the run.
+        rule_type:
+          type: string
+          maxLength: 64
+          description: The type of the rule in the run. When the rule type changes, the result needs review.
+        executed_at:
+          type: string
+          format: date-time
+        executed_by:
+          type: string
+        event_checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleTestEventCheck'
+          maxItems: 100
+        indicator_checks:
+          type: array
+          description: For indicator match rules, the check of each indicator against the threat query of the rule.
+          items:
+            $ref: '#/components/schemas/RuleTestEventCheck'
+          maxItems: 100
+        explanation:
+          type: array
+          description: Short sentences that explain the result.
+          items:
+            type: string
+        exception_matches:
+          type: array
+          description: The exception items of the rule that match test events.
+          items:
+            $ref: '#/components/schemas/RuleTestExceptionMatch'
+          maxItems: 100
+
+    RuleTestDraft:
+      type: object
+      required:
+        - expected
+        - events
+      properties:
+        expected:
+          $ref: '#/components/schemas/RuleTestExpected'
+        events:
+          $ref: '#/components/schemas/RuleTestEvents'
+        indicators:
+          $ref: '#/components/schemas/RuleTestIndicators'
+
+    RuleTestUpdateProps:
+      type: object
+      required:
+        - name
+        - expected
+        - events
+        - source
+      properties:
+        name:
+          $ref: '#/components/schemas/RuleTestName'
+        description:
+          $ref: '#/components/schemas/RuleTestDescription'
+        expected:
+          $ref: '#/components/schemas/RuleTestExpected'
+        events:
+          $ref: '#/components/schemas/RuleTestEvents'
+        indicators:
+          $ref: '#/components/schemas/RuleTestIndicators'
+        source:
+          $ref: '#/components/schemas/RuleTestSource'
+
+    RuleTestCreateProps:
+      allOf:
+        - type: object
+          required:
+            - rule_id
+          properties:
+            rule_id:
+              $ref: '#/components/schemas/RuleTestRuleId'
+        - $ref: '#/components/schemas/RuleTestUpdateProps'
+
+    RuleTestExportedResult:
+      type: object
+      description: The last result of a test when the test was exported. For information only. An imported test is "Not run".
+      required:
+        - status
+        - executed_at
+      properties:
+        status:
+          $ref: '#/components/schemas/RuleTestStatus'
+        executed_at:
+          type: string
+          format: date-time
+        rule_version:
+          type: integer
+          minimum: 1
+        rule_revision:
+          type: integer
+          minimum: 0
+        rule_type:
+          type: string
+          maxLength: 64
+
+    RuleTestImported:
+      type: object
+      description: Set on a test that a rules import created or overwrote.
+      required:
+        - imported_at
+      properties:
+        imported_at:
+          type: string
+          format: date-time
+        exported_result:
+          $ref: '#/components/schemas/RuleTestExportedResult'
+
+    RuleTest:
+      allOf:
+        - $ref: '#/components/schemas/RuleTestCreateProps'
+        - type: object
+          required:
+            - id
+            - last_result
+          properties:
+            id:
+              $ref: '#/components/schemas/RuleTestId'
+            last_result:
+              $ref: '#/components/schemas/RuleTestResult'
+              nullable: true
+            imported:
+              $ref: '#/components/schemas/RuleTestImported'
+            created_at:
+              type: string
+            created_by:
+              type: string
+            updated_at:
+              type: string
+            updated_by:
+              type: string
+
+    RuleTestSummary:
+      type: object
+      description: A test without its events and indicators, for lists.
+      required:
+        - id
+        - rule_id
+        - name
+        - expected
+        - source
+        - events_count
+        - indicators_count
+        - last_result
+      properties:
+        id:
+          $ref: '#/components/schemas/RuleTestId'
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        name:
+          $ref: '#/components/schemas/RuleTestName'
+        description:
+          $ref: '#/components/schemas/RuleTestDescription'
+        expected:
+          $ref: '#/components/schemas/RuleTestExpected'
+        source:
+          $ref: '#/components/schemas/RuleTestSource'
+        events_count:
+          type: integer
+          minimum: 0
+        indicators_count:
+          type: integer
+          minimum: 0
+        last_result:
+          $ref: '#/components/schemas/RuleTestResult'
+          nullable: true
+        updated_at:
+          type: string
+
+    RuleTestExceptionItem:
+      type: object
+      description: An exception item that is not saved.
+      required:
+        - name
+        - entries
+      properties:
+        item_id:
+          type: string
+          maxLength: 256
+        list_id:
+          type: string
+          maxLength: 256
+        name:
+          type: string
+          maxLength: 256
+        entries:
+          type: array
+          description: The entries of the item, in the format of the exception lists API.
+          items:
+            type: object
+            additionalProperties: true
+          maxItems: 100
+        expire_time:
+          type: string
+          format: date-time
+
+    RuleTestRunStreamLine:
+      type: object
+      description: |
+        One line of a streamed run. `start`: the fingerprint and the test IDs of the run. `test_start`: a test
+        starts to run. `test_result`: a test ended, with its result (stored already when the run stores results).
+        `end`: the run ended. `error`: the run failed, with a message.
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - start
+            - test_start
+            - test_result
+            - end
+            - error
+        test_id:
+          $ref: '#/components/schemas/RuleTestId'
+        test_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleTestId'
+          maxItems: 100
+        test_version:
+          type: string
+        result:
+          $ref: '#/components/schemas/RuleTestResult'
+        rule_fingerprint:
+          type: string
+        message:
+          type: string
+
+    RuleTestRunResult:
+      type: object
+      required:
+        - result
+      properties:
+        test_id:
+          $ref: '#/components/schemas/RuleTestId'
+        test_version:
+          type: string
+          description: The saved object version of the test that ran.
+        result:
+          $ref: '#/components/schemas/RuleTestResult'
+
+    RuleTestsMaintenanceRule:
+      type: object
+      required:
+        - id
+        - rule_id
+        - name
+        - type
+        - revision
+      properties:
+        id:
+          type: string
+          description: The saved object ID of the rule.
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        name:
+          type: string
+        type:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+
+    RuleTestsMaintenanceCase:
+      type: object
+      description: 'The values of the rule fields of one test or alert, for example {"user.name": "a.kowalski"}.'
+      additionalProperties: true
+
+    RuleTestsMaintenanceCandidate:
+      type: object
+      required:
+        - rule
+        - action
+        - reasons
+        - test_ids
+        - new_cases
+        - dismissed_cases
+      properties:
+        rule:
+          $ref: '#/components/schemas/RuleTestsMaintenanceRule'
+        action:
+          type: string
+          description: '`run`: run the tests only. `review`: an AI review (it runs the tests first).'
+          enum:
+            - run
+            - review
+        reasons:
+          type: array
+          description: Why the rule is selected, one sentence each.
+          items:
+            type: string
+        test_ids:
+          type: array
+          description: The tests of the rule.
+          items:
+            $ref: '#/components/schemas/RuleTestId'
+          maxItems: 100
+        new_cases:
+          type: array
+          description: Alerts that analysts closed after the last check, with values of the rule fields that no test has.
+          items:
+            $ref: '#/components/schemas/RuleTestsMaintenanceCase'
+        dismissed_cases:
+          type: array
+          description: The cases of dismissed proposals of the worker. The review does not propose them again.
+          items:
+            $ref: '#/components/schemas/RuleTestsMaintenanceCase'
+
+    RuleTestsMaintenanceStaleProposal:
+      type: object
+      required:
+        - id
+        - rule_id
+        - reason
+      properties:
+        id:
+          type: string
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        reason:
+          type: string
+
+    RuleTestsMaintenanceStats:
+      type: object
+      required:
+        - enabled_rules
+        - rules_without_tests
+        - rules_with_tests
+        - runs
+        - reviews
+        - rules_truncated
+        - proposals_read
+        - reviews_read
+      properties:
+        enabled_rules:
+          type: integer
+        rules_without_tests:
+          type: integer
+          description: Enabled rules of supported types with no tests, before the selection.
+        rules_with_tests:
+          type: integer
+        runs:
+          type: integer
+        reviews:
+          type: integer
+        rules_truncated:
+          type: boolean
+          description: True when the space has more enabled rules than one read returns. The other rules are not checked.
+        proposals_read:
+          type: boolean
+          description: False when the proposals of the worker could not be read. Rules without tests are not selected then.
+        reviews_read:
+          type: boolean
+          description: False when the reviews of the worker could not be read.
+        oldest_result_at:
+          type: string
+          description: The oldest result of a test of an enabled rule.
+
+    RuleTestsMaintenanceDraft:
+      type: object
+      required:
+        - name
+        - expected_outcome
+      properties:
+        name:
+          $ref: '#/components/schemas/RuleTestName'
+        description:
+          $ref: '#/components/schemas/RuleTestDescription'
+        expected_outcome:
+          $ref: '#/components/schemas/RuleTestExpectedOutcome'
+        expected_count:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: The exact number of alerts. 0 means one alert or more.
+        alert_id:
+          type: string
+          maxLength: 512
+          description: An alert of the rule. The draft gets its source events.
+        event_overrides:
+          type: array
+          description: With alert_id, fields to set in each event of the alert.
+          items:
+            type: object
+            required:
+              - field
+              - value
+            properties:
+              field:
+                type: string
+                minLength: 1
+                maxLength: 256
+              value:
+                type: string
+                maxLength: 1024
+          maxItems: 20
+        events_json:
+          type: string
+          maxLength: 1000000
+          description: In place of alert_id, the events as JSON (one object or an array).
+        origin:
+          type: string
+          maxLength: 300
+
+    RuleTestsMaintenanceReview:
+      type: object
+      required:
+        - rule_id
+        - rule_revision
+        - kind
+      properties:
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        rule_revision:
+          type: integer
+          minimum: 0
+          description: The revision of the rule when the review started.
+        kind:
+          type: string
+          enum:
+            - none
+            - add_tests
+            - update_test
+            - remove_tests
+            - fix_rule
+        title:
+          type: string
+          maxLength: 1000
+        summary:
+          type: string
+          maxLength: 4000
+        reasoning:
+          type: string
+          maxLength: 4000
+        confidence:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+        reasons:
+          type: array
+          description: Why the worker selected the rule.
+          items:
+            type: string
+            maxLength: 1000
+          maxItems: 20
+        gap:
+          type: string
+          maxLength: 500
+        drafts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleTestsMaintenanceDraft'
+          maxItems: 20
+        test_id:
+          type: string
+          maxLength: 256
+        test_events_json:
+          type: string
+          maxLength: 1000000
+        test_expected_outcome:
+          type: string
+          enum:
+            - keep
+            - alert
+            - no_alert
+        remove_test_ids:
+          type: array
+          items:
+            type: string
+            maxLength: 256
+          maxItems: 20
+        exception_item_id:
+          type: string
+          maxLength: 256
+        exception_name:
+          type: string
+          maxLength: 256
+        exception_entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          maxItems: 20
+        dismissed_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleTestsMaintenanceCase'
+          maxItems: 200
+
+    RuleTestsMaintenanceProposal:
+      type: object
+      required:
+        - kind
+        - title
+        - comment
+        - impact
+        - action_input
+      properties:
+        kind:
+          type: string
+          enum:
+            - add_tests
+            - update_test
+            - remove_tests
+            - fix_rule
+        title:
+          type: string
+        comment:
+          type: string
+          description: The markdown text of the proposal.
+        impact:
+          type: string
+          enum:
+            - low
+            - medium
+        confidence:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+        action_input:
+          type: object
+          description: The input of the action workflow. A `fix_rule` proposal has no action and keeps the rule and the cases only.
+          additionalProperties: true
+        drafts_card:
+          type: object
+          description: The data of a `security.rule.test_drafts` card with the proposed tests and their results.
+          additionalProperties: true
+        exception_card:
+          type: object
+          description: The data of a `security.exception` card with the proposed exception.
+          additionalProperties: true

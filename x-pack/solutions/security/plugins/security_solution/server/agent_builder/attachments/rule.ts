@@ -17,7 +17,12 @@ import { SecurityAgentBuilderAttachments } from '../../../common/constants';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../plugin_contract';
 import { readRules } from '../../lib/detection_engine/rule_management/logic/detection_rules_client/read_rules';
 import { transform } from '../../lib/detection_engine/rule_management/utils/utils';
-import { SECURITY_CREATE_DETECTION_RULE_TOOL_ID, SECURITY_LABS_SEARCH_TOOL_ID } from '../tools';
+import {
+  SECURITY_CREATE_DETECTION_RULE_TOOL_ID,
+  SECURITY_LABS_SEARCH_TOOL_ID,
+  SECURITY_LIST_RULE_TESTS_TOOL_ID,
+  SECURITY_RUN_RULE_TESTS_TOOL_ID,
+} from '../tools';
 
 import { securityAttachmentDataSchema } from './security_attachment_data_schema';
 import { escapeJsonControlChars } from './escape_json_control_chars';
@@ -33,6 +38,7 @@ export const ruleAttachmentDataSchema = lazySchema(() =>
 
 const DETECTION_RULE_SKILL_NAME_ID = 'detection-rule-edit';
 const INVESTIGATE_RULE_SKILL_NAME_ID = 'investigate-rule';
+const RULE_TESTS_SKILL_NAME_ID = 'rule-tests';
 
 export type RuleAttachmentData = z.infer<typeof ruleAttachmentDataSchema>;
 
@@ -95,6 +101,8 @@ export const createRuleAttachmentType = (
       platformCoreTools.productDocumentation,
       SECURITY_CREATE_DETECTION_RULE_TOOL_ID,
       SECURITY_LABS_SEARCH_TOOL_ID,
+      SECURITY_LIST_RULE_TESTS_TOOL_ID,
+      SECURITY_RUN_RULE_TESTS_TOOL_ID,
     ],
 
     getAgentDescription: () => {
@@ -108,7 +116,8 @@ Complete in order:
 
 1. When asked to modify, update, or create a detection rule, ALWAYS read the ${DETECTION_RULE_SKILL_NAME_ID} skill from the skills/security/rules directory.
 2. When asked why the rule is noisy or generating false positives, ALWAYS read the ${INVESTIGATE_RULE_SKILL_NAME_ID} skill from the skills/security/rules directory.
-3. Use the available tools to research, create, or edit the rule and provide a response.`;
+3. When asked about the tests of the rule, or when a rule test fails, ALWAYS read the ${RULE_TESTS_SKILL_NAME_ID} skill from the skills/security/rules directory.
+4. Use the available tools to research, create, or edit the rule and provide a response.`;
       return description;
     },
   };

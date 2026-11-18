@@ -42,6 +42,9 @@ import {
 } from '../../constants';
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { ensureLatestRulesPackageInstalled } from '../../../../prebuilt_rules/logic/integrations/ensure_latest_rules_package_installed';
+import { createRuleTestsClient } from '../../../../rule_tests/logic/rule_tests_client';
+import { importRuleTests } from '../../../../rule_tests/logic/import_rule_tests';
+import { findExistingRuleIds } from '../../../logic/search/find_existing_rule_ids';
 
 export const importRulesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -102,6 +105,7 @@ export const importRulesRoute = (
             'core',
             'securitySolution',
             'actions',
+            'alerting',
             'lists',
             'licensing',
           ]);
@@ -122,9 +126,8 @@ export const importRulesRoute = (
           const objectLimit = config.maxRuleImportExportSize;
 
           // parse file to separate out exceptions from rules
-          const [{ exceptions, rules, actionConnectors }] = await createPromiseFromRuleImportStream(
-            { stream: file, objectLimit }
-          );
+          const [{ exceptions, rules, actionConnectors, ruleTests }] =
+            await createPromiseFromRuleImportStream({ stream: file, objectLimit });
 
           // import exceptions, includes validation
           const {
@@ -210,6 +213,16 @@ export const importRulesRoute = (
             importErrors.push(...result.errors);
           }
 
+          // Rule tests go after the rules: the rule of each test must exist.
+          const rulesClient = await ctx.alerting.getRulesClient();
+          const ruleTestsResult = await importRuleTests({
+            tests: ruleTests,
+            ruleTestsClient: createRuleTestsClient(savedObjectsClient),
+            findExistingRuleIds: (ruleIds) => findExistingRuleIds(rulesClient, ruleIds),
+            overwrite: request.query.overwrite_tests ?? false,
+            spaceId,
+          });
+
           const parseErrors = parsedRuleErrors.map((error) =>
             createBulkErrorObject({
               statusCode: 400,
@@ -249,6 +262,14 @@ export const importRulesRoute = (
             action_connectors_success_count: actionConnectorSuccessCount,
             action_connectors_errors: actionConnectorErrors,
             action_connectors_warnings: actionConnectorWarnings,
+            // A file without rule tests gets the same response as before rule tests existed.
+            ...(ruleTests.length
+              ? {
+                  rule_tests_success: ruleTestsResult.success,
+                  rule_tests_success_count: ruleTestsResult.success_count,
+                  rule_tests_errors: ruleTestsResult.errors,
+                }
+              : {}),
           };
 
           return response.ok({ body: ImportRulesResponse.parse(importRulesResponse) });

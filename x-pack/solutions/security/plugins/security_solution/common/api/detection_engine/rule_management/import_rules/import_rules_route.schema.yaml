@@ -66,6 +66,13 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: overwrite_tests
+          in: query
+          required: false
+          description: Determines whether existing rule tests with the same `id` are overwritten. An imported rule test gets no last result.
+          schema:
+            type: boolean
+            default: false
         - name: overwrite_action_connectors
           in: query
           required: false
@@ -162,6 +169,18 @@ paths:
                   action_connectors_success_count:
                     type: integer
                     minimum: 0
+                  rule_tests_success:
+                    type: boolean
+                    description: Whether all rule tests in the file were imported.
+                  rule_tests_success_count:
+                    type: integer
+                    minimum: 0
+                    description: The number of rule tests that were created or overwritten.
+                  rule_tests_errors:
+                    type: array
+                    description: The rule tests that were not imported. A rule test is imported only when its rule is in the file or in the space.
+                    items:
+                      $ref: '../../model/error_schema.schema.yaml#/components/schemas/ErrorSchema'
               examples:
                 example1:
                   summary: Import rules with success

@@ -11,6 +11,7 @@ import type { ExperimentalFeatures } from '../../../common/experimental_features
 import type { EndpointAppContextService } from '../../endpoint/endpoint_app_context_services';
 import { createAutomaticTroubleshootingSkill } from './automatic_troubleshooting';
 import { getDetectionRuleEditSkill } from './detection_rule_edit';
+import { ruleTestsSkill } from './rule_tests';
 import { getEntityAnalyticsSkill } from './entity_analytics';
 import { manageWatchlistsSkill } from './manage_watchlists';
 import { manageResolutionSkill } from './entity_resolution';
@@ -87,6 +88,7 @@ export const registerSkills = async ({
       rulePreviewEnabled: experimentalFeatures.rulePreviewAttachmentEnabled,
     })
   );
+  await agentBuilder.skills.register(ruleTestsSkill);
   if (experimentalFeatures.dexAiSkillRecommendPrebuiltRules) {
     await agentBuilder.skills.register(
       createRecommendPrebuiltRulesSkill({ getStartServices, logger, ml })

@@ -239,6 +239,15 @@ export const BulkDuplicateRules = lazySchema(() =>
           include_expired_exceptions: z
             .boolean()
             .describe('Whether to copy expired exceptions from the original rule'),
+          /**
+           * Whether to copy the rule tests of the original rule. The copies have no last result. Default is `true`.
+           */
+          include_tests: z
+            .boolean()
+            .optional()
+            .describe(
+              'Whether to copy the rule tests of the original rule. The copies have no last result. Default is `true`.'
+            ),
         })
         .optional()
         .describe('Duplicate object that describes applying an update action.'),

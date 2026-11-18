@@ -1,0 +1,150 @@
+version: "1"
+name: Change a rule test
+description: >
+  AlertZero action: changes one test of a detection rule (its events or its expected result)
+  and runs it. Executed by the proposal gate once an analyst approves, so the change is
+  attributed to the approver.
+enabled: true
+tags:
+  - action
+  - alertzero
+consts:
+  actionMetadata:
+    name: Change a rule test
+    description: Changes the events or the expected result of a test of a detection rule. The rule does not change.
+    category: configure
+    impact: medium
+    reversible: true
+    approvalPolicy: always-gate
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        actionInput:
+          type: object
+          description: The changed test, from the rule tests worker.
+          properties:
+            rule_tests_kind:
+              type: string
+            rule_id:
+              type: string
+              minLength: 1
+              maxLength: 512
+            rule_object_id:
+              type: string
+              maxLength: 512
+            expected_revision:
+              type: integer
+              minimum: 0
+              description: >-
+                The revision of the rule when the proposal was created. If the rule has
+                changed since, the test is not changed.
+            cases:
+              type: array
+            test_id:
+              type: string
+              minLength: 1
+              maxLength: 256
+            test:
+              type: object
+              description: The whole test, in the format of the rule tests API update.
+          required:
+            - rule_id
+            - expected_revision
+            - test_id
+            - test
+      required:
+        - actionInput
+      additionalProperties: false
+outputs:
+  - name: test_id
+    type: string
+steps:
+  - name: fetch_rule
+    type: kibana.request
+    with:
+      fetcher:
+        follow_redirects: false
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?rule_id={{ inputs.actionInput.rule_id | url_encode }}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+    on-failure:
+      continue: true
+
+  - name: fail_rule_deleted
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil and steps.fetch_rule.error.message contains 'HTTP 404' }}"
+    with:
+      message: >-
+        The rule was deleted after this proposal was created, so the test can't be changed.
+        Approving again won't work, so decline it.
+
+  - name: fail_rule_read
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil }}"
+    with:
+      message: "{{ steps.fetch_rule.error.message }}"
+
+  - name: fail_rule_changed
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.output.revision != inputs.actionInput.expected_revision }}"
+    with:
+      message: >-
+        The rule was changed by "{{ steps.fetch_rule.output.updated_by }}" after this
+        proposal was created, so the test can't be changed. Approving again won't work, so
+        decline it. The next run of the worker checks the rule again.
+
+  - name: fetch_test
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/{{ inputs.actionInput.test_id | url_encode }}"
+      headers:
+        elastic-api-version: "1"
+    on-failure:
+      continue: true
+
+  - name: fail_test_missing
+    type: workflow.fail
+    if: "${{ steps.fetch_test.error != nil or steps.fetch_test.output.rule_id != inputs.actionInput.rule_id }}"
+    with:
+      message: >-
+        The test was deleted or moved after this proposal was created, so it can't be changed.
+        Approving again won't work, so decline it.
+
+  - name: update_test
+    type: kibana.request
+    with:
+      method: PUT
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/{{ inputs.actionInput.test_id | url_encode }}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body: "${{ inputs.actionInput.test }}"
+
+  # A change clears the result of the test, so it runs once. A failed run does not undo the change.
+  - name: run_test
+    type: kibana.request
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_run"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        rule_id: "{{ inputs.actionInput.rule_id }}"
+        test_ids:
+          - "{{ inputs.actionInput.test_id }}"
+    on-failure:
+      continue: true
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      test_id: "{{ inputs.actionInput.test_id }}"

@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useMemo, useReducer, useState } from 're
 import styled from '@emotion/styled';
 import {
   EuiHorizontalRule,
+  EuiPanel,
   EuiFlyoutBody,
   EuiTitle,
   EuiFlexGroup,
@@ -76,6 +77,10 @@ import {
   CONFIRM_WARNING_MODAL_LABELS,
 } from '../../../../management/components/artifact_list_page/components/artifact_confirm_modal';
 import { ExceptionFlyoutFooter } from '../flyout_components/footer';
+import { ExceptionTestsCallout } from '../../../rule_tests/components/exception_tests_check';
+import { useExceptionTestCheck } from '../../../rule_tests/hooks/use_exception_test_check';
+import { toRuleTestExceptionItems } from '../../../rule_tests/utils/exception_items';
+import * as ruleTestsI18n from '../../../rule_tests/translations';
 import { ExceptionFlyoutHeader } from '../flyout_components/header';
 import * as headerI18n from '../flyout_components/header/translations';
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
@@ -401,13 +406,44 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     expireTime,
   ]);
 
-  const handleOnSubmit = useCallback(() => {
+  // The rule tests of the rule of this flyout, with the changed item in place of the saved item.
+  const ruleForTests = listType !== ExceptionListTypeEnum.ENDPOINT ? rule : undefined;
+  const exceptionTestCheck = useExceptionTestCheck(ruleForTests);
+  const testItems = useMemo(
+    () =>
+      toRuleTestExceptionItems(
+        enrichExceptionItemsForUpdate({
+          itemName: exceptionItemName,
+          commentToAdd: newComment,
+          listType,
+          selectedOs: itemToEdit.os_types,
+          expireTime,
+          items: exceptionItems,
+        })
+      ),
+    [exceptionItemName, newComment, listType, itemToEdit.os_types, expireTime, exceptionItems]
+  );
+  const brokenTests = exceptionTestCheck.getBrokenTests(testItems);
+  const isSharedList = list.type === ExceptionListTypeEnum.DETECTION;
+
+  const handleOnSubmit = useCallback(async () => {
     if (wildcardWarningExists || malformedMatchesValueExists) {
       setShowConfirmModal(true);
-    } else {
-      return handleSubmitException();
+      return;
     }
-  }, [wildcardWarningExists, malformedMatchesValueExists, handleSubmitException]);
+    // The first submit runs the rule tests with the changed exception. When tests break, the
+    // flyout shows them, and a second submit saves the exception anyway.
+    if (!(await exceptionTestCheck.confirmItems(testItems))) {
+      return;
+    }
+    return handleSubmitException();
+  }, [
+    wildcardWarningExists,
+    malformedMatchesValueExists,
+    exceptionTestCheck,
+    testItems,
+    handleSubmitException,
+  ]);
 
   const isSubmitButtonDisabled = useMemo(
     () =>
@@ -570,12 +606,22 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
           </>
         )}
       </FlyoutBodySection>
+      {(brokenTests.length > 0 || (isSharedList && exceptionTestCheck.hasTests)) && (
+        <EuiPanel hasShadow={false} paddingSize="m" color="transparent">
+          <ExceptionTestsCallout
+            broken={brokenTests}
+            isSharedList={isSharedList && exceptionTestCheck.hasTests}
+          />
+        </EuiPanel>
+      )}
       <ExceptionFlyoutFooter
         isEdit
         listType={listType}
         isSubmitButtonDisabled={isSubmitButtonDisabled}
         cancelButtonDataTestSubjId={'cancelExceptionEditButton'}
         submitButtonDataTestSubjId={'editExceptionConfirmButton'}
+        submitButtonLabel={brokenTests.length > 0 ? ruleTestsI18n.SAVE_ANYWAY : undefined}
+        isSubmitLoading={exceptionTestCheck.isChecking}
         handleOnSubmit={handleOnSubmit}
         handleCloseFlyout={handleCloseFlyout}
       />

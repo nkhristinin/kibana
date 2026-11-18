@@ -24,6 +24,18 @@ import {
 import { replaceParams } from '@kbn/openapi-common/shared';
 
 import type { AlertsMigrationCleanupRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/delete_signals_migration/delete_signals_migration.gen';
+import type {
+  BuildRuleTestsMaintenanceProposalRequestBodyInput,
+  CreateRuleTestRequestBodyInput,
+  DeleteRuleTestRequestParamsInput,
+  FindRuleTestsRequestQueryInput,
+  GetRuleTestRequestParamsInput,
+  GetRuleTestAlertEventsRequestQueryInput,
+  RunRuleTestsRequestBodyInput,
+  SaveRuleTestResultsRequestBodyInput,
+  UpdateRuleTestRequestParamsInput,
+  UpdateRuleTestRequestBodyInput,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_tests/rule_tests.gen';
 import type { CreateAlertsMigrationRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/create_signals_migration/create_signals_migration.gen';
 import type { CreateRuleRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/create_rule/create_rule_route.gen';
 import type { DeleteRuleRequestQueryInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
@@ -94,6 +106,30 @@ to the relevant index, causing it to be deleted after 30 days, and removes other
       .delete(getRouteUrlForSpace('/api/detection_engine/signals/migration', kibanaSpace))
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
+  /**
+      * Checks the answer of the AI review of one rule and builds the proposal for AlertZero. Draft tests get
+the events of their alerts. Drafts with a case (the values of the rule fields) that a test or a
+dismissed proposal has are removed, and AI drafts keep the rule at 10 tests or less. The drafts, a
+changed test or a proposed exception run on the saved rule, and the results are the proof in the
+proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
+
+      */
+  buildRuleTestsMaintenanceProposal(
+    props: BuildRuleTestsMaintenanceProposalProps,
+    kibanaSpace: string = 'default'
+  ) {
+    return supertest
+      .post(
+        getRouteUrlForSpace(
+          '/internal/detection_engine/rule_tests/_maintenance_proposal',
+          kibanaSpace
+        )
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
@@ -192,6 +228,14 @@ For detailed information on Kibana actions and alerting, and additional API call
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  createRuleTest(props: CreateRuleTestProps, kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rule_tests', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
   /**
       * Permanently deletes the Elastic Security alerts backing index in the current space, including the alerts
 stored in it. Use with caution; prefer lifecycle policies or the UI when available.
@@ -223,6 +267,18 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
+  },
+  deleteRuleTest(props: DeleteRuleTestProps, kibanaSpace: string = 'default') {
+    return supertest
+      .delete(
+        getRouteUrlForSpace(
+          replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
+          kibanaSpace
+        )
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
       * Export detection rules to an `.ndjson` file. The following configuration items are also included in the `.ndjson` file:
@@ -272,6 +328,82 @@ finishes and then call this operation once.
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
+  },
+  /**
+   * Returns all tests of the rule with the given `rule_id`, with the last result of each test. The list has no events and indicators. Get one test for them.
+   */
+  findRuleTests(props: FindRuleTestsProps, kibanaSpace: string = 'default') {
+    return supertest
+      .get(getRouteUrlForSpace('/internal/detection_engine/rule_tests', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .query(props.query);
+  },
+  /**
+      * Returns the rules that have tests with a failed last result, and the number of failed tests of each rule.
+One saved objects search with a terms aggregation on `rule_id`. A failed result can be for an older
+revision of the rule.
+
+      */
+  getFailedRuleTestsByRule(kibanaSpace: string = 'default') {
+    return supertest
+      .get(
+        getRouteUrlForSpace('/internal/detection_engine/rule_tests/_failed_by_rule', kibanaSpace)
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
+   * Returns the test with its events, indicators and last result.
+   */
+  getRuleTest(props: GetRuleTestProps, kibanaSpace: string = 'default') {
+    return supertest
+      .get(
+        getRouteUrlForSpace(
+          replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
+          kibanaSpace
+        )
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
+      * Reads the source events of a detection alert, as the current user. For an EQL sequence alert, returns
+the events of all steps of the sequence. Threshold and aggregating ES|QL alerts have no source events.
+For an indicator match alert, also returns the matched indicator documents.
+
+      */
+  getRuleTestAlertEvents(props: GetRuleTestAlertEventsProps, kibanaSpace: string = 'default') {
+    return supertest
+      .get(getRouteUrlForSpace('/internal/detection_engine/rule_tests/_alert_events', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .query(props.query);
+  },
+  /**
+      * Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
+get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
+(20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
+fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
+Rules where nothing changed are not returned. The response also gives the pending proposals of the
+worker that are stale because their rule changed or was deleted.
+
+      */
+  getRuleTestsMaintenanceCandidates(kibanaSpace: string = 'default') {
+    return supertest
+      .get(
+        getRouteUrlForSpace(
+          '/internal/detection_engine/rule_tests/_maintenance_candidates',
+          kibanaSpace
+        )
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
@@ -551,6 +683,39 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .query(props.query);
   },
   /**
+      * Runs the rule once on the events of each test, in a temporary index, and compares the alert count
+with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
+(the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
+Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+run gets the status `error` with the reason; the other tests still run.
+The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
+when each test ends, and at the end.
+
+      */
+  runRuleTests(props: RunRuleTestsProps, kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rule_tests/_run', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
+  /**
+      * Stores the results of a run on a changed rule that is now saved. Kibana compares `rule_fingerprint`
+with the saved rule. When they are equal, the results get the current rule revision and are stored on
+the tests that did not change since the run. Otherwise nothing is stored.
+
+      */
+  saveRuleTestResults(props: SaveRuleTestResultsProps, kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rule_tests/_save_results', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
+  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   searchAlerts(props: SearchAlertsProps, kibanaSpace: string = 'default') {
@@ -749,6 +914,22 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  /**
+   * Replaces the name, description, expected result, events and source of the test. The last result is cleared.
+   */
+  updateRuleTest(props: UpdateRuleTestProps, kibanaSpace: string = 'default') {
+    return supertest
+      .put(
+        getRouteUrlForSpace(
+          replaceParams('/internal/detection_engine/rule_tests/{id}', props.params),
+          kibanaSpace
+        )
+      )
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
 });
 
 export function SecuritySolutionApiProvider({ getService }: FtrProviderContext) {
@@ -770,14 +951,23 @@ export function SecuritySolutionApiProvider({ getService }: FtrProviderContext) 
 export interface AlertsMigrationCleanupProps {
   body: AlertsMigrationCleanupRequestBodyInput;
 }
+export interface BuildRuleTestsMaintenanceProposalProps {
+  body: BuildRuleTestsMaintenanceProposalRequestBodyInput;
+}
 export interface CreateAlertsMigrationProps {
   body: CreateAlertsMigrationRequestBodyInput;
 }
 export interface CreateRuleProps {
   body: CreateRuleRequestBodyInput;
 }
+export interface CreateRuleTestProps {
+  body: CreateRuleTestRequestBodyInput;
+}
 export interface DeleteRuleProps {
   query: DeleteRuleRequestQueryInput;
+}
+export interface DeleteRuleTestProps {
+  params: DeleteRuleTestRequestParamsInput;
 }
 export interface ExportRulesProps {
   query: ExportRulesRequestQueryInput;
@@ -788,6 +978,15 @@ export interface FinalizeAlertsMigrationProps {
 }
 export interface FindRulesProps {
   query: FindRulesRequestQueryInput;
+}
+export interface FindRuleTestsProps {
+  query: FindRuleTestsRequestQueryInput;
+}
+export interface GetRuleTestProps {
+  params: GetRuleTestRequestParamsInput;
+}
+export interface GetRuleTestAlertEventsProps {
+  query: GetRuleTestAlertEventsRequestQueryInput;
 }
 export interface ImportRulesProps {
   query: ImportRulesRequestQueryInput;
@@ -826,6 +1025,12 @@ export interface RuleChangesHistoryProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
+}
+export interface RunRuleTestsProps {
+  body: RunRuleTestsRequestBodyInput;
+}
+export interface SaveRuleTestResultsProps {
+  body: SaveRuleTestResultsRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;
@@ -871,4 +1076,8 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpdateRuleTestProps {
+  params: UpdateRuleTestRequestParamsInput;
+  body: UpdateRuleTestRequestBodyInput;
 }

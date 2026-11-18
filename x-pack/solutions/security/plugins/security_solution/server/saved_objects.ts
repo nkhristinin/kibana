@@ -19,6 +19,7 @@ import { noteType, pinnedEventType, timelineType } from './lib/timeline/saved_ob
 // eslint-disable-next-line no-restricted-imports
 import { legacyType as legacyRuleActionsType } from './lib/detection_engine/rule_actions_legacy';
 import { prebuiltRuleAssetType } from './lib/detection_engine/prebuilt_rules';
+import { ruleTestType } from './lib/detection_engine/rule_tests/saved_object/rule_test_type';
 import { type as signalsMigrationType } from './lib/detection_engine/migrations/saved_objects';
 import { manifestType, unifiedManifestType } from './endpoint/lib/artifacts/saved_object_mappings';
 import { riskEngineConfigurationType } from './lib/entity_analytics/risk_engine/saved_object';
@@ -50,6 +51,7 @@ const types = [
   pinnedEventType,
   legacyRuleActionsType,
   prebuiltRuleAssetType,
+  ruleTestType,
   timelineType,
   manifestType,
   unifiedManifestType,

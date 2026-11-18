@@ -3371,6 +3371,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: Determines whether existing rule tests with the same `id` are
+            overwritten. An imported rule test gets no last result.
+          in: query
+          name: overwrite_tests
+          required: false
+          schema:
+            default: false
+            type: boolean
         - description: Determines whether existing actions with the same
             `kibana.alert.rule.actions.id` are overwritten.
           in: query
@@ -3450,6 +3458,19 @@ paths:
                   exceptions_success:
                     type: boolean
                   exceptions_success_count:
+                    minimum: 0
+                    type: integer
+                  rule_tests_errors:
+                    description: The rule tests that were not imported. A rule test is imported only
+                      when its rule is in the file or in the space.
+                    items:
+                      $ref: '#/components/schemas/ErrorSchema'
+                    type: array
+                  rule_tests_success:
+                    description: Whether all rule tests in the file were imported.
+                    type: boolean
+                  rule_tests_success_count:
+                    description: The number of rule tests that were created or overwritten.
                     minimum: 0
                     type: integer
                   rules_count:
@@ -4677,6 +4698,10 @@ components:
               type: boolean
             include_expired_exceptions:
               description: Whether to copy expired exceptions from the original rule
+              type: boolean
+            include_tests:
+              description: Whether to copy the rule tests of the original rule. The copies
+                have no last result. Default is `true`.
               type: boolean
           required:
             - include_exceptions

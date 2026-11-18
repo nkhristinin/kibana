@@ -333,21 +333,24 @@ describe('rule details app menu', () => {
     it.each([
       [
         DuplicateOptions.withExceptions,
-        { include_exceptions: true, include_expired_exceptions: true },
+        { include_exceptions: true, include_expired_exceptions: true, include_tests: true },
       ],
       [
         DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-        { include_exceptions: true, include_expired_exceptions: false },
+        { include_exceptions: true, include_expired_exceptions: false, include_tests: true },
       ],
       [
         DuplicateOptions.withoutExceptions,
-        { include_exceptions: false, include_expired_exceptions: true },
+        { include_exceptions: false, include_expired_exceptions: true, include_tests: true },
       ],
     ])('sends the payload of the "%s" choice and opens the copy', async (choice, payload) => {
       executeBulkAction.mockResolvedValue(createdRuleResult);
       const { result } = renderMenuHook(
         getMenuProps(undefined, false, {
-          showBulkDuplicateExceptionsConfirmation: async () => choice,
+          showBulkDuplicateExceptionsConfirmation: async () => ({
+            option: choice,
+            includeTests: true,
+          }),
         })
       );
 
@@ -387,7 +390,11 @@ describe('rule details app menu', () => {
       expect(showBulkDuplicateExceptionsConfirmation).not.toHaveBeenCalled();
       expect(executeBulkAction).toHaveBeenCalledWith(
         expect.objectContaining({
-          duplicatePayload: { include_exceptions: false, include_expired_exceptions: true },
+          duplicatePayload: {
+            include_exceptions: false,
+            include_expired_exceptions: true,
+            include_tests: true,
+          },
         })
       );
     });
@@ -396,7 +403,10 @@ describe('rule details app menu', () => {
       executeBulkAction.mockResolvedValue({ attributes: { results: { created: [] } } });
       const { result } = renderMenuHook(
         getMenuProps(undefined, false, {
-          showBulkDuplicateExceptionsConfirmation: async () => DuplicateOptions.withoutExceptions,
+          showBulkDuplicateExceptionsConfirmation: async () => ({
+            option: DuplicateOptions.withoutExceptions,
+            includeTests: true,
+          }),
         })
       );
 

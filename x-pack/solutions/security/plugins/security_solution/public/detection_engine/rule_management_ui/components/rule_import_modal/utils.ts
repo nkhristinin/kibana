@@ -64,6 +64,12 @@ export function showToast({
     );
   }
 
+  if (importResponse.rule_tests_success_count) {
+    toasts.addSuccess(
+      i18n.SUCCESSFULLY_IMPORTED_RULE_TESTS(importResponse.rule_tests_success_count)
+    );
+  }
+
   if (importResponse.action_connectors_success_count > 0) {
     toasts.addSuccess(
       i18n.SUCCESSFULLY_IMPORTED_CONNECTORS(importResponse.action_connectors_success_count)
@@ -103,6 +109,17 @@ export function showToast({
       title: i18n.EXCEPTION_IMPORT_FAILED(importResponse.exceptions_errors.length),
       shortMessage: getShortErrorMessage(uniqueExceptionErrors),
       fullMessage: JSON.stringify(importResponse.exceptions_errors, null, 2),
+      toasts,
+    });
+  }
+
+  const ruleTestErrors = importResponse.rule_tests_errors ?? [];
+  const uniqueRuleTestErrors = uniq(ruleTestErrors.map((error) => error.error.message));
+  if (uniqueRuleTestErrors.length > 0) {
+    showErrorToast({
+      title: i18n.RULE_TEST_IMPORT_FAILED(ruleTestErrors.length),
+      shortMessage: getShortErrorMessage(uniqueRuleTestErrors),
+      fullMessage: JSON.stringify(ruleTestErrors, null, 2),
       toasts,
     });
   }

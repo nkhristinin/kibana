@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import {
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_TESTS_ID,
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
@@ -98,6 +99,13 @@ export const WORKER_DESCRIPTIONS: Record<string, string> = {
     {
       defaultMessage:
         'Reviews gaps in your detection coverage and proposes rules to close them, so fewer threats go undetected.',
+    }
+  ),
+  [SYSTEM_SECURITY_WORKER_DETECTION_RULE_TESTS_ID]: i18n.translate(
+    'xpack.alertzero.watches.workers.detectionRuleTests.description',
+    {
+      defaultMessage:
+        'Runs old rule tests, proposes tests for rules that have none, and proposes fixes when a test fails or a rule, its exceptions or the analyst decisions on its alerts change.',
     }
   ),
 };

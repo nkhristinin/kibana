@@ -21,7 +21,8 @@ import type { TimeRange } from '../../../../rule_gaps/types';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { convertRulesFilterToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
-import { DuplicateOptions } from '../../../../../../common/detection_engine/rule_management/constants';
+import type { DuplicateConfirmation } from './duplicate_options_radio_group';
+import { getDuplicatePayload } from './duplicate_options_radio_group';
 import { getGapRange } from '../../../../rule_gaps/api/hooks/utils';
 import { defaultRangeValue } from '../../../../rule_gaps/constants';
 import type {
@@ -64,7 +65,7 @@ interface UseBulkActionsArgs {
     result: DryRunResult | undefined,
     action: BulkActionForConfirmation
   ) => Promise<boolean>;
-  showBulkDuplicateConfirmation: () => Promise<string | null>;
+  showBulkDuplicateConfirmation: () => Promise<DuplicateConfirmation | null>;
   showManualRuleRunConfirmation: () => Promise<TimeRange | null>;
   showBulkFillRuleGapsConfirmation: () => Promise<TimeRange | null>;
   showManualRuleRunLimitError: () => void;
@@ -188,16 +189,7 @@ export const useBulkActions = ({
         }
         await executeBulkAction({
           type: BulkActionTypeEnum.duplicate,
-          duplicatePayload: {
-            include_exceptions:
-              modalDuplicationConfirmationResult === DuplicateOptions.withExceptions ||
-              modalDuplicationConfirmationResult ===
-                DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-            include_expired_exceptions: !(
-              modalDuplicationConfirmationResult ===
-              DuplicateOptions.withExceptionsExcludeExpiredExceptions
-            ),
-          },
+          duplicatePayload: getDuplicatePayload(modalDuplicationConfirmationResult),
           ...(isAllSelected ? globalQuery : { ids: selectedRuleIds }),
         });
         clearRulesSelection();

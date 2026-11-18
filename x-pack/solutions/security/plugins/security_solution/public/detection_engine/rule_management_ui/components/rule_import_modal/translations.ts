@@ -18,7 +18,7 @@ export const SELECT_RULE = i18n.translate(
   'xpack.securitySolution.detectionEngine.components.importRuleModal.selectRuleDescription',
   {
     defaultMessage:
-      'Select rules to import. Associated rule actions and exceptions can be included.',
+      'Select rules to import. Associated rule actions, exceptions and rule tests can be included.',
   }
 );
 
@@ -40,6 +40,13 @@ export const OVERWRITE_EXCEPTIONS_LABEL = i18n.translate(
   'xpack.securitySolution.detectionEngine.components.importRuleModal.overwriteExceptionLabel',
   {
     defaultMessage: 'Overwrite existing exception lists with conflicting "list_id"',
+  }
+);
+
+export const OVERWRITE_RULE_TESTS_LABEL = i18n.translate(
+  'xpack.securitySolution.detectionEngine.components.importRuleModal.overwriteRuleTestsLabel',
+  {
+    defaultMessage: 'Overwrite existing rule tests with conflicting "id"',
   }
 );
 
@@ -67,6 +74,16 @@ export const SUCCESSFULLY_IMPORTED_EXCEPTIONS = (totalExceptions: number) =>
       values: { totalExceptions },
       defaultMessage:
         'Successfully imported {totalExceptions} {totalExceptions, plural, =1 {exception} other {exceptions}}',
+    }
+  );
+
+export const SUCCESSFULLY_IMPORTED_RULE_TESTS = (totalTests: number) =>
+  i18n.translate(
+    'xpack.securitySolution.detectionEngine.components.importRuleModal.ruleTestsSuccessLabel',
+    {
+      values: { totalTests },
+      defaultMessage:
+        'Successfully imported {totalTests} rule {totalTests, plural, =1 {test} other {tests}}',
     }
   );
 
@@ -106,6 +123,16 @@ export const EXCEPTION_IMPORT_FAILED = (totalExceptions: number) =>
       values: { totalExceptions },
       defaultMessage:
         'Failed to import {totalExceptions} {totalExceptions, plural, =1 {exception} other {exceptions}}',
+    }
+  );
+
+export const RULE_TEST_IMPORT_FAILED = (totalTests: number) =>
+  i18n.translate(
+    'xpack.securitySolution.detectionEngine.components.importRuleModal.importRuleTestsFailedLabel',
+    {
+      values: { totalTests },
+      defaultMessage:
+        'Failed to import {totalTests} rule {totalTests, plural, =1 {test} other {tests}}',
     }
   );
 

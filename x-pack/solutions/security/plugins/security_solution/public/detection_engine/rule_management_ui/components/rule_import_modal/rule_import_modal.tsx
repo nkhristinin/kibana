@@ -34,6 +34,7 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
 
   const [overwrite, setOverwrite] = useState(false);
   const [overwriteExceptions, setOverwriteExceptions] = useState(false);
+  const [overwriteTests, setOverwriteTests] = useState(false);
   const [overwriteActionConnectors, setOverwriteActionConnectors] = useState(false);
 
   const [actionConnectorsWarnings, setActionConnectorsWarnings] = useState<WarningSchema[] | []>(
@@ -67,6 +68,7 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
     hideImportModal();
     setOverwrite(false);
     setOverwriteExceptions(false);
+    setOverwriteTests(false);
     setOverwriteActionConnectors(false);
     setActionConnectorsWarnings([]);
   }, [hideImportModal]);
@@ -94,6 +96,7 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
         signal,
         overwrite,
         overwriteExceptions,
+        overwriteTests,
         overwriteActionConnectors,
       });
 
@@ -103,7 +106,7 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
 
       return importResponse;
     },
-    [overwrite, overwriteActionConnectors, overwriteExceptions]
+    [overwrite, overwriteActionConnectors, overwriteExceptions, overwriteTests]
   );
 
   const handleCheckboxClick = useCallback(() => {
@@ -112,6 +115,10 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
 
   const handleExceptionsCheckboxClick = useCallback(() => {
     setOverwriteExceptions((shouldOverwrite) => !shouldOverwrite);
+  }, []);
+
+  const handleTestsCheckboxClick = useCallback(() => {
+    setOverwriteTests((shouldOverwrite) => !shouldOverwrite);
   }, []);
 
   const handleActionConnectorsCheckboxClick = useCallback(() => {
@@ -151,6 +158,13 @@ export function RuleImportModal({ isImportModalVisible, hideImportModal }: RuleI
           label={i18n.OVERWRITE_EXCEPTIONS_LABEL}
           checked={overwriteExceptions}
           onChange={handleExceptionsCheckboxClick}
+        />
+        <EuiCheckbox
+          data-test-subj="importDataModalRuleTestsCheckbox"
+          id="importDataModalRuleTestsCheckbox"
+          label={i18n.OVERWRITE_RULE_TESTS_LABEL}
+          checked={overwriteTests}
+          onChange={handleTestsCheckboxClick}
         />
         <EuiCheckbox
           data-test-subj="importDataModalActionConnectorsCheckbox"

@@ -760,6 +760,8 @@ export enum SecurityAgentBuilderAttachments {
   investigationTimeline = 'security.investigation.timeline',
   rule = 'security.rule',
   rulePreview = 'security.rule.preview',
+  ruleTests = 'security.rule.tests',
+  ruleTestDrafts = 'security.rule.test_drafts',
   ruleMigrationItems = 'security.siem_migration.rule_migration_items',
 }
 

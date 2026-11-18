@@ -69,3 +69,17 @@ export { pciScopeDiscoveryTool, PCI_SCOPE_DISCOVERY_TOOL_ID } from './pci_scope_
 export { pciComplianceTool, PCI_COMPLIANCE_TOOL_ID } from './pci_compliance_tool';
 export { pciFieldMapperTool, PCI_FIELD_MAPPER_TOOL_ID } from './pci_field_mapper_tool';
 export { runRulePreviewTool, SECURITY_RUN_RULE_PREVIEW_TOOL_ID } from './run_rule_preview_tool';
+export {
+  listRuleTestsTool,
+  proposeRuleExceptionTool,
+  proposeRuleTestsFromAlertsTool,
+  proposeRuleTestsTool,
+  runRuleTestsTool,
+  updateRuleTestTool,
+  SECURITY_LIST_RULE_TESTS_TOOL_ID,
+  SECURITY_PROPOSE_RULE_EXCEPTION_TOOL_ID,
+  SECURITY_PROPOSE_RULE_TESTS_FROM_ALERTS_TOOL_ID,
+  SECURITY_PROPOSE_RULE_TESTS_TOOL_ID,
+  SECURITY_RUN_RULE_TESTS_TOOL_ID,
+  SECURITY_UPDATE_RULE_TEST_TOOL_ID,
+} from './rule_tests';

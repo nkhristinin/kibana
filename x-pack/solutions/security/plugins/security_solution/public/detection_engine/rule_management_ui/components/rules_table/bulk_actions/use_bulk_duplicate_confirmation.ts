@@ -7,15 +7,16 @@
 import { useCallback, useRef } from 'react';
 
 import { useBoolState } from '../../../../../common/hooks/use_bool_state';
+import type { DuplicateConfirmation } from './duplicate_options_radio_group';
 
 /**
  * hook that controls bulk duplicate actions exceptions confirmation modal window and its content
  */
 export const useBulkDuplicateExceptionsConfirmation = () => {
   const [isBulkDuplicateConfirmationVisible, showModal, hideModal] = useBoolState();
-  const confirmationPromiseRef = useRef<(result: string | null) => void>();
+  const confirmationPromiseRef = useRef<(result: DuplicateConfirmation | null) => void>();
 
-  const onConfirm = useCallback((value: string) => {
+  const onConfirm = useCallback((value: DuplicateConfirmation) => {
     confirmationPromiseRef.current?.(value);
   }, []);
 
@@ -26,7 +27,7 @@ export const useBulkDuplicateExceptionsConfirmation = () => {
   const initModal = useCallback(() => {
     showModal();
 
-    return new Promise<string | null>((resolve) => {
+    return new Promise<DuplicateConfirmation | null>((resolve) => {
       confirmationPromiseRef.current = resolve;
     }).finally(() => {
       hideModal();

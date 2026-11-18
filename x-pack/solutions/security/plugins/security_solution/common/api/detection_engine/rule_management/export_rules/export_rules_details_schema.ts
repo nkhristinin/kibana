@@ -46,11 +46,16 @@ const exportRuleActionConnectorsDetails = {
   excluded_action_connections: t.array(excludedActionConnectors),
 };
 
-// With exceptions and connectors
+const exportRuleTestsDetails = {
+  exported_rule_tests_count: t.number,
+};
+
+// With exceptions, connectors and rule tests
 export const exportRulesDetailsWithExceptionsAndConnectorsSchema = t.intersection([
   t.exact(t.type(exportRulesDetails)),
   t.exact(t.partial(exportExceptionDetails)),
   t.exact(t.partial(exportRuleActionConnectorsDetails)),
+  t.exact(t.partial(exportRuleTestsDetails)),
 ]);
 
 export type ExportRulesDetails = t.TypeOf<

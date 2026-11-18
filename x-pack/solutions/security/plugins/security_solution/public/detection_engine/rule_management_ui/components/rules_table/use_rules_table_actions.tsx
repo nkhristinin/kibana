@@ -8,7 +8,8 @@
 import type { DefaultItemAction } from '@elastic/eui';
 import { EuiToolTip } from '@elastic/eui';
 import React from 'react';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+import type { DuplicateConfirmation } from './bulk_actions/duplicate_options_radio_group';
+import { getDuplicatePayload } from './bulk_actions/duplicate_options_radio_group';
 import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
 import { SINGLE_RULE_ACTIONS } from '../../../../common/lib/apm/user_actions';
 import { useStartTransaction } from '../../../../common/lib/apm/use_start_transaction';
@@ -33,7 +34,7 @@ export const useRulesTableActions = ({
   showManualRuleRunConfirmation,
   confirmDeletion,
 }: {
-  showExceptionsDuplicateConfirmation: () => Promise<string | null>;
+  showExceptionsDuplicateConfirmation: () => Promise<DuplicateConfirmation | null>;
   showManualRuleRunConfirmation: () => Promise<TimeRange | null>;
   confirmDeletion: () => Promise<boolean>;
 }): Array<DefaultItemAction<Rule>> => {
@@ -93,16 +94,7 @@ export const useRulesTableActions = ({
         const result = await executeBulkAction({
           type: BulkActionTypeEnum.duplicate,
           ids: [rule.id],
-          duplicatePayload: {
-            include_exceptions:
-              modalDuplicationConfirmationResult === DuplicateOptions.withExceptions ||
-              modalDuplicationConfirmationResult ===
-                DuplicateOptions.withExceptionsExcludeExpiredExceptions,
-            include_expired_exceptions: !(
-              modalDuplicationConfirmationResult ===
-              DuplicateOptions.withExceptionsExcludeExpiredExceptions
-            ),
-          },
+          duplicatePayload: getDuplicatePayload(modalDuplicationConfirmationResult),
         });
         const createdRules = result?.attributes.results.created;
         if (createdRules?.length) {

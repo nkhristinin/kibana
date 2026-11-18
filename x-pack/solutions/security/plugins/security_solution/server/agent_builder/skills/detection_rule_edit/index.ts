@@ -11,6 +11,7 @@ import {
   SECURITY_CREATE_DETECTION_RULE_TOOL_ID,
   SECURITY_LABS_SEARCH_TOOL_ID,
   SECURITY_RUN_RULE_PREVIEW_TOOL_ID,
+  SECURITY_RUN_RULE_TESTS_TOOL_ID,
 } from '../../tools';
 
 export const getDetectionRuleEditSkill = ({
@@ -30,6 +31,7 @@ export const getDetectionRuleEditSkill = ({
       SECURITY_LABS_SEARCH_TOOL_ID,
       platformCoreTools.generateEsql,
       platformCoreTools.productDocumentation,
+      SECURITY_RUN_RULE_TESTS_TOOL_ID,
       ...(rulePreviewEnabled ? [SECURITY_RUN_RULE_PREVIEW_TOOL_ID] : []),
     ],
   });
@@ -187,11 +189,20 @@ After creating a new rule or modifying its query or schedule, run \`security.run
 `
     : ''
 }
+### Run the Rule Tests (saved rules only)
+
+A saved rule can have rule tests: sample events with an expected result. When the rule attachment is for a saved rule (it came from a saved rule, or its JSON has a \`rule_id\`), run \`${SECURITY_RUN_RULE_TESTS_TOOL_ID}\` with \`rule_attachment_id\` after each change of the attachment. The tests run on the changed rule and nothing is saved.
+
+- Render the returned card inline and say how many tests pass.
+- When a test fails, read the rule-tests skill from the skills/security/rules directory before you propose a fix. It explains how to tell "the rule is now wrong" from "the test is outdated".
+- Never change the expected result of a test without the user.
+- Skip this step for a new rule that is not saved. It has no tests.
 
 Checklist before finishing the answer:
 - [ ] (Edit path only) Did I call \`attachment_list\` (if no attachment was in context) and then \`attachment_read\` before modifying?
 - [ ] Did I use the correct tool (query rewrite → \`security.create_detection_rule\`; other fields → \`attachment_update\`)?
-- [ ] Did I render inline the latest version of the attachment?${
+- [ ] Did I render inline the latest version of the attachment?
+- [ ] (Saved rule only) Did I run \`${SECURITY_RUN_RULE_TESTS_TOOL_ID}\` with \`rule_attachment_id\` after the change?${
   rulePreviewEnabled
     ? `
 - [ ] Did I run \`security.run_rule_preview\` after creating or modifying the rule query or schedule?`

@@ -172,7 +172,7 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
         color={header?.color}
         actionButtons={canvasHeaderActionButtons}
         onClose={closeCanvas}
-        previewBadgeState="preview_available"
+        previewBadgeState={uiDefinition.canvasHidePreviewBadge ? 'none' : 'preview_available'}
         isCanvas
       />
       <EuiFlyoutBody css={flyoutBodyStyles}>

@@ -7,6 +7,7 @@
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
+import type { ListPluginSetup } from '@kbn/lists-plugin/server';
 import type { PageProfilingOptions } from '../../lib/entity_analytics/risk_score/maintainer/instrumentation/page_timing_types';
 import type { ExperimentalFeatures } from '../../../common';
 import { securityLabsSearchTool } from './security_labs_search_tool';
@@ -47,6 +48,14 @@ import { pciFieldMapperTool } from './pci_field_mapper_tool';
 import { registerSiemReadinessTools } from './siem_readiness';
 import { registerSiemMigrationTools } from './siem_migrations';
 import { runRulePreviewTool } from './run_rule_preview_tool';
+import {
+  listRuleTestsTool,
+  proposeRuleExceptionTool,
+  proposeRuleTestsFromAlertsTool,
+  proposeRuleTestsTool,
+  runRuleTestsTool,
+  updateRuleTestTool,
+} from './rule_tests';
 import type { RunRulePreviewDeps } from '../../lib/detection_engine/rule_preview/api/preview_rules/run_rule_preview';
 import type {
   SecuritySolutionPluginCoreSetupDependencies,
@@ -73,7 +82,8 @@ export const registerTools = (
   isServerless: boolean = false,
   kibanaVersion: string,
   profiling: PageProfilingOptions,
-  hasEncryptionKey: boolean = false
+  hasEncryptionKey: boolean = false,
+  lists: ListPluginSetup | undefined = undefined
 ) => {
   agentBuilder.tools.register(entityRiskScoreTool(core, logger));
   agentBuilder.tools.register(attackDiscoverySearchTool(core, logger));
@@ -121,6 +131,14 @@ export const registerTools = (
   if (experimentalFeatures.rulePreviewAttachmentEnabled) {
     agentBuilder.tools.register(runRulePreviewTool(rulePreviewDeps));
   }
+
+  const ruleTestToolsDeps = { previewDeps: rulePreviewDeps, lists };
+  agentBuilder.tools.register(listRuleTestsTool(ruleTestToolsDeps));
+  agentBuilder.tools.register(runRuleTestsTool(ruleTestToolsDeps));
+  agentBuilder.tools.register(updateRuleTestTool(ruleTestToolsDeps));
+  agentBuilder.tools.register(proposeRuleTestsTool(ruleTestToolsDeps));
+  agentBuilder.tools.register(proposeRuleTestsFromAlertsTool(ruleTestToolsDeps));
+  agentBuilder.tools.register(proposeRuleExceptionTool(ruleTestToolsDeps));
 
   if (experimentalFeatures.leadGenerationEnabled) {
     agentBuilder.tools.register(listLeadsTool(core, logger, experimentalFeatures));

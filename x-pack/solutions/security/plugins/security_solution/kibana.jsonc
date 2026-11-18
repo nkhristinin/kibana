@@ -91,7 +91,9 @@
       "searchInferenceEndpoints",
       "esql",
       "alertzero",
-      "agenticInvestigations"
+      "agenticInvestigations",
+      "proposals",
+      "workflowsManagement"
     ],
     "requiredBundles": [
       "esUiShared",
