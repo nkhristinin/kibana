@@ -37,8 +37,11 @@ export interface RuleProposals {
   open: number;
   /** The newest proposal of the worker for the rule, and the revision that it was made for. */
   newest?: { createdAt: number; revision: number | undefined };
-  /** Revisions of the rule with a dismissed proposal: the "skip" mark for a rule without tests. */
-  dismissedRevisions: Set<number>;
+  /**
+   * The newest dismissed proposal for each revision of the rule: the "skip" mark for a rule
+   * without tests. A rule created again can have the same revision, so the time counts too.
+   */
+  dismissedRevisions: Map<number, number>;
   dismissedCases: RuleTestCase[];
   pending: WorkerProposal[];
 }
@@ -122,7 +125,7 @@ export const groupProposalsByRule = (
   workerProposals.forEach((proposal) => {
     const summary = byRule.get(proposal.ruleId) ?? {
       open: 0,
-      dismissedRevisions: new Set<number>(),
+      dismissedRevisions: new Map<number, number>(),
       dismissedCases: [],
       pending: [],
     };
@@ -133,8 +136,12 @@ export const groupProposalsByRule = (
       summary.pending.push(proposal);
     }
     if (proposal.isDismissed) {
-      if (proposal.expectedRevision !== undefined) {
-        summary.dismissedRevisions.add(proposal.expectedRevision);
+      const revision = proposal.expectedRevision;
+      if (revision !== undefined) {
+        summary.dismissedRevisions.set(
+          revision,
+          Math.max(proposal.createdAt, summary.dismissedRevisions.get(revision) ?? 0)
+        );
       }
       summary.dismissedCases.push(...proposal.cases);
     }

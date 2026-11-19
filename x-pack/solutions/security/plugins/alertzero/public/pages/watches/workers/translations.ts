@@ -105,7 +105,7 @@ export const WORKER_DESCRIPTIONS: Record<string, string> = {
     'xpack.alertzero.watches.workers.detectionRuleTests.description',
     {
       defaultMessage:
-        'Runs old rule tests, proposes tests for rules that have none, and proposes fixes when a test fails or a rule, its exceptions or the analyst decisions on its alerts change.',
+        'Checks the rule tests in turn, proposes tests for rules that have none, and proposes fixes when a test fails or a rule, its exceptions or the analyst decisions on its alerts change. Each change waits for your approval.',
     }
   ),
 };

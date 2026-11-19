@@ -30,6 +30,7 @@ import { getRuleTestFields } from '../../../../../../common/detection_engine/rul
 import { getRuleByRuleId } from '../../../rule_management/logic/detection_rules_client/methods/get_rule_by_rule_id';
 import { validateRuleTestEvents } from '../../api/validate_rule_test_events';
 import { applyEventOverrides } from '../event_overrides';
+import type { RuleExceptionItem } from '../find_exception_matches';
 import { loadRuleExceptions } from '../find_exception_matches';
 import { getAlertEvents } from '../get_alert_events';
 import { getWhy } from '../result_why';
@@ -144,6 +145,7 @@ const resolveDraft = async (
 interface ProposalContext {
   deps: RunRuleTestsRequestDeps;
   rule: RuleResponse;
+  exceptionItems: RuleExceptionItem[];
   /** The rule fields and the fields of the exception items of the rule. */
   caseFields: string[];
   body: BuildRuleTestsMaintenanceProposalRequestBody;
@@ -424,7 +426,7 @@ const buildRemoveTests = async (context: ProposalContext): Promise<Proposal | nu
 };
 
 const buildFixRule = async (context: ProposalContext): Promise<Proposal | null> => {
-  const { deps, rule, body, dismissedCases, notes } = context;
+  const { deps, rule, body, exceptionItems, dismissedCases, notes } = context;
   const entries: ExceptionEntryInput[] = [];
   for (const { value, values, ...entry } of body.exception_entries ?? []) {
     // The AI fills each field of its schema, with "" or [] for the fields that the operator does not take.
@@ -443,9 +445,17 @@ const buildFixRule = async (context: ProposalContext): Promise<Proposal | null> 
     notes.push('The review proposed an exception with no conditions.');
     return null;
   }
-  const name = body.exception_name?.trim() || 'Proposed exception';
+  // The fix replaces a saved item of the rule. An Endpoint item is for all Endpoint rules.
+  const saved = exceptionItems.find(({ item }) => item.item_id === body.exception_item_id);
+  if (!saved || saved.list.list_type === 'endpoint') {
+    notes.push(
+      'The review proposed no saved exception item of the rule to replace. The worker does not add new exception items or change Endpoint exceptions.'
+    );
+    return null;
+  }
+  const name = body.exception_name?.trim() || saved.item.name;
   const fixCase: RuleTestCase = {
-    fixed_exception_item: body.exception_item_id || name,
+    fixed_exception_item: saved.item.item_id,
     fixed_entries: entries.map((entry) => JSON.stringify(entry)).sort(),
   };
   if (dismissedCases.some((dismissed) => isSameCase(fixCase, dismissed))) {
@@ -453,30 +463,35 @@ const buildFixRule = async (context: ProposalContext): Promise<Proposal | null> 
     return null;
   }
 
-  // The proof: all tests of the rule run with the proposed exception in place of the saved item.
+  // The proof: all tests of the rule run as they are now, and with the proposed exception in place
+  // of the saved item. No result is stored: the worker reads only.
   const testsClient = createRuleTestsClient(deps.savedObjectsClient);
+  const testIds = (await testsClient.findSummariesByRuleId(rule.rule_id)).map(({ id }) => id);
+  const apiEntries = toApiEntries(entries) as RuleTestExceptionItem['entries'];
+  const [now, withFix] = await Promise.all([
+    runRuleTestsRequest(deps, { rule_id: rule.rule_id, test_ids: testIds, store_results: false }),
+    runRuleTestsRequest(deps, {
+      rule_id: rule.rule_id,
+      test_ids: testIds,
+      exception_items: [{ item_id: saved.item.item_id, name, entries: apiEntries }],
+    }),
+  ]);
+  const before = new Map(now.results.map(({ test_id: id, result }) => [id, result]));
   const summaries = await testsClient.findSummariesByRuleId(rule.rule_id);
-  const exceptionItem: RuleTestExceptionItem = {
-    name,
-    entries: toApiEntries(entries) as RuleTestExceptionItem['entries'],
-    ...(body.exception_item_id ? { item_id: body.exception_item_id } : {}),
-  };
-  const { results } = await runRuleTestsRequest(deps, {
-    rule_id: rule.rule_id,
-    test_ids: summaries.map(({ id }) => id),
-    exception_items: [exceptionItem],
+  const names = new Map(summaries.map(({ id, name: testName }) => [id, testName]));
+  const passedBefore = now.results.filter(({ result }) => result.status === 'passed').length;
+  const passedAfter = withFix.results.filter(({ result }) => result.status === 'passed').length;
+  const rows = withFix.results.map(({ test_id: id, result }) => {
+    const current = id ? before.get(id) : undefined;
+    return `| ${cell(names.get(id ?? '') ?? id ?? '')} | ${
+      current ? STATUS_LABEL[current.status] : 'Not run'
+    } | ${STATUS_LABEL[result.status]} |`;
   });
-  const after = new Map(results.map(({ test_id: id, result }) => [id, result]));
-  const passedBefore = summaries.filter(
-    ({ last_result: last }) => last?.status === 'passed'
-  ).length;
-  const passedAfter = results.filter(({ result }) => result.status === 'passed').length;
-  const rows = summaries.map(({ id, name: testName, last_result: last }) => {
-    const result = after.get(id);
-    return `| ${cell(testName)} | ${last ? STATUS_LABEL[last.status] : 'Not run'} | ${
-      result ? STATUS_LABEL[result.status] : 'Not run'
-    } |`;
-  });
+  // The action runs the same tests with the same exception before it changes the item, and
+  // changes it only when each test has the same status as here.
+  const proofSignature = withFix.results
+    .map(({ test_id: id, result }) => `${id}:${result.status};`)
+    .join('');
   const describeEntries = entries
     .map(
       ({ field, operator, value, values }) =>
@@ -488,25 +503,32 @@ const buildFixRule = async (context: ProposalContext): Promise<Proposal | null> 
     kind: 'fix_rule',
     title: toTitle(body.title, `Fix an exception of ${rule.name}`),
     comment: composeComment(context, [
-      `**Proposed exception**${
-        body.exception_item_id ? ' (in place of the saved item)' : ''
-      }: **${cell(name)}**\n\`\`\`\n${describeEntries}\n\`\`\``,
+      `**Proposed exception** (in place of the saved item **${cell(saved.item.name)}**): **${cell(
+        name
+      )}**\n\`\`\`\n${describeEntries}\n\`\`\``,
       `**Proof**\nWith the proposed exception, ${passedAfter} of ${countTests(
-        summaries.length
+        withFix.results.length
       )} pass. Now ${passedBefore} of ${
-        summaries.length
+        now.results.length
       } pass.\n\n| Test | Now | With the proposed exception |\n|---|---|---|\n${rows.join('\n')}`,
-      '**On approval**\nThe worker does not change exceptions. Approve to record that you apply the fix: in the rule, open the Rule exceptions tab, edit the item, and change its conditions. The exception flyout runs the tests again before it saves. If you dismiss, the worker does not propose this exception again.',
+      '**On approval**\nApproving replaces the conditions of the exception item, as you. First the action checks that the rule and the exception item did not change after this proposal, and runs the tests with the proposed exception. It changes the item only when each test has the same result as in this proof. Then the tests run and store their results. If you dismiss, the worker does not propose this exception again.',
     ]),
     impact: 'medium',
     confidence: body.confidence ?? 'medium',
     action_input: {
       ...commonActionInput(rule, 'fix_rule', [fixCase]),
       exception: {
-        ...(body.exception_item_id ? { item_id: body.exception_item_id } : {}),
+        item_id: saved.item.item_id,
+        list_id: saved.item.list_id,
+        namespace_type: saved.item.namespace_type,
+        item_version: saved.item._version,
         name,
         entries,
+        api_entries: apiEntries,
       },
+      proof_test_ids: withFix.results.flatMap(({ test_id: id }) => (id ? [id] : [])),
+      proof_signature: proofSignature,
+      proof_passed: passedAfter,
     },
     exception_card: {
       attachmentLabel: `Proposed exception: ${name}`,
@@ -548,6 +570,7 @@ export const buildMaintenanceProposal = async (
   const context: ProposalContext = {
     deps,
     rule,
+    exceptionItems,
     caseFields: [
       ...new Set([
         ...getRuleTestFields(rule),

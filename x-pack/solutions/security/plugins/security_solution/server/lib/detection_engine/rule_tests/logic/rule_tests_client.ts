@@ -76,8 +76,8 @@ export interface RuleTestsClient {
   /** The IDs of the tests of each of these rules, by name. */
   findIdsByRuleIds: (ruleIds: string[]) => Promise<Map<string, string[]>>;
   /**
-   * The state of the tests of each rule that has tests, for the maintenance worker. One search
-   * with a terms aggregation on `rule_id` and the mapped fields of the last result.
+   * The number of tests and of failed tests of each rule that has tests, for the maintenance
+   * worker. One search with a terms aggregation on `rule_id`.
    */
   aggregateByRule: () => Promise<RuleTestsAggregate[]>;
   /**
@@ -99,16 +99,10 @@ export type RuleTestWriteResult =
 export interface RuleTestsAggregate {
   ruleId: string;
   count: number;
-  /** Tests with a last result. The others have not run since they were created or changed. */
-  withResult: number;
+  /** Tests whose stored last result failed. */
   failed: number;
-  /** The newest run of a failed test. */
+  /** The newest stored run of a failed test. */
   newestFailedRunAt: number | undefined;
-  oldestRunAt: number | undefined;
-  lowestResultRevision: number | undefined;
-  highestResultRevision: number | undefined;
-  /** The newest write of a test: a create, a change, or the store of a result of a run. */
-  newestUpdatedAt: number | undefined;
 }
 
 /** A KQL filter can have this number of `rule_id` values or less (the ES clause limit is 1024). */
@@ -371,10 +365,6 @@ export const createRuleTestsClient = (
 
     aggregateByRule: async () => {
       const attribute = (name: string) => `${RULE_TEST_SAVED_OBJECT_TYPE}.attributes.${name}`;
-      const executedAt = attribute('last_result.executed_at');
-      interface Value {
-        value: number | null;
-      }
       const response = await savedObjectsClient.find<
         unknown,
         {
@@ -382,12 +372,7 @@ export const createRuleTestsClient = (
             buckets: Array<{
               key: string;
               doc_count: number;
-              with_result: { doc_count: number };
-              failed: { doc_count: number; newest_run: Value };
-              oldest_run: Value;
-              lowest_revision: Value;
-              highest_revision: Value;
-              newest_updated: Value;
+              failed: { doc_count: number; newest_run: { value: number | null } };
             }>;
           };
         }
@@ -398,31 +383,21 @@ export const createRuleTestsClient = (
           rules: {
             terms: { field: attribute('rule_id'), size: MAX_RULES_WITH_TESTS },
             aggs: {
-              // A change of a test clears its result, so a test without a result has not run since.
-              with_result: { filter: { exists: { field: executedAt } } },
               failed: {
                 filter: { term: { [attribute('last_result.status')]: 'failed' } },
-                aggs: { newest_run: { max: { field: executedAt } } },
+                aggs: {
+                  newest_run: { max: { field: attribute('last_result.executed_at') } },
+                },
               },
-              oldest_run: { min: { field: executedAt } },
-              lowest_revision: { min: { field: attribute('last_result.rule_revision') } },
-              highest_revision: { max: { field: attribute('last_result.rule_revision') } },
-              newest_updated: { max: { field: `${RULE_TEST_SAVED_OBJECT_TYPE}.updated_at` } },
             },
           },
         },
       });
-      const toNumber = ({ value }: Value) => value ?? undefined;
       return (response.aggregations?.rules.buckets ?? []).map((bucket) => ({
         ruleId: bucket.key,
         count: bucket.doc_count,
-        withResult: bucket.with_result.doc_count,
         failed: bucket.failed.doc_count,
-        newestFailedRunAt: toNumber(bucket.failed.newest_run),
-        oldestRunAt: toNumber(bucket.oldest_run),
-        lowestResultRevision: toNumber(bucket.lowest_revision),
-        highestResultRevision: toNumber(bucket.highest_revision),
-        newestUpdatedAt: toNumber(bucket.newest_updated),
+        newestFailedRunAt: bucket.failed.newest_run.value ?? undefined,
       }));
     },
 

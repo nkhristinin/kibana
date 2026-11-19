@@ -4,10 +4,12 @@ name: Detection Rule Tests Review
 # name must end with "(revision <n>)".
 run-name: "Rule tests: {{ inputs.rule_name }} (revision {{ inputs.rule_revision }})"
 description: >
-  Reviews the tests of one detection rule with AI, and proposes new tests, a change of a test,
-  a removal of tests, or a fix of the rule with proof. Launched per rule by the rule tests
-  sweep. When the review finds nothing to do, it creates no proposal: the finished review is
-  the record that the rule was checked.
+  Checks the tests of one detection rule and proposes new tests, a change of a test, a removal
+  of tests, or a fix of an exception with proof. Launched per rule by the rule tests sweep. It
+  only reads: the tests run without storing results, and each change waits for an approval and
+  runs as the approver. A visit runs the tests and calls AI only when a test fails. When the
+  review finds nothing to do, it creates no proposal: the finished review is the record that
+  the rule was checked.
 enabled: true
 tags:
   - security
@@ -47,6 +49,12 @@ triggers:
           description: >-
             "add": the rule has no tests, propose tests. "check": run the tests, then find a
             failed test, a gap, or tests to remove.
+        ai:
+          type: boolean
+          default: false
+          description: >-
+            Only with "check". True: the rule changed after the last check, so AI reviews the
+            tests. False: a visit, AI reviews only when a test fails.
         reasons:
           type: array
           maxItems: 20
@@ -123,8 +131,8 @@ steps:
     with:
       message: "The rule changed or was disabled after the sweep selected it. The next sweep checks it again."
 
-  # Fresh results for the AI step. The run stores the results, so a rule that only needed a
-  # run goes to the end of the line too.
+  # The worker reads only: the run does not store results. No on-failure: a failed run fails
+  # the review, so it is not a record of a check and the next sweep tries again.
   - name: run_tests
     type: kibana.request
     if: "${{ inputs.mode == 'check' }}"
@@ -138,8 +146,25 @@ steps:
       body:
         rule_id: "{{ inputs.rule_id }}"
         test_ids: "${{ inputs.test_ids | default: consts.no_items }}"
-    on-failure:
-      continue: true
+        store_results: false
+
+  - name: count_failed
+    type: data.set
+    if: "${{ inputs.mode == 'check' }}"
+    with:
+      failed: "${{ steps.run_tests.output.results | default: consts.no_items | where_exp: 'row', \"row.result.status == 'failed'\" | size }}"
+
+  # A visit where each test passes: the finished run is the record of the check. No AI call.
+  - name: stop_visit_passed
+    type: workflow.output
+    if: "${{ inputs.mode == 'check' and inputs.ai != true and steps.count_failed.output.failed == 0 }}"
+    status: completed
+    with:
+      rule_id: "{{ inputs.rule_id }}"
+      kind: none
+      proposed: false
+      approved: false
+      applied: false
 
   # No on-failure: a failed AI step fails the review, so it is not a record of a check and the
   # next sweep tries the rule again.
@@ -180,13 +205,21 @@ steps:
         good tests (about 5, 10 or less). Return kind "add_tests" with the drafts. When the
         history of the rule gives no good case, return kind "none".
         {%- else -%}
-        The tests ran at the start of this review, and the results are stored. Read the tests,
-        the results and the history with security.list_rule_tests and include_history true.
+        The tests ran at the start of this review. The results are not stored: use these
+        results, because the stored results that security.list_rule_tests shows can be old.
+        {{ steps.run_tests.output.results | size }} tests ran, {{ steps.count_failed.output.failed }} failed.
+        {%- for row in steps.run_tests.output.results %}{% if row.result.status != 'passed' %}
+        - test_id "{{ row.test_id }}": {{ row.result.status }}. {{ row.result.reason }}
+          {%- for match in row.result.exception_matches %} The exception item "{{ match.item_name }}" (item_id {{ match.item_id }}: {{ match.conditions }}) removes events {{ match.positions | join: ', ' }}.{% endfor %}
+          {%- for line in row.result.explanation %} {{ line }}{% endfor %}
+        {%- endif %}{% endfor %}
+
+        Read the tests and the history with security.list_rule_tests and include_history true.
         Then pick the one most important thing to do:
         1. A test fails. Find if the rule is now wrong or the test is outdated (see "When a
            test fails" in the skill).
-           - The rule is now wrong and an exception removes the events of the test: return
-             kind "fix_rule" with a narrower exception, and the item_id of the saved item in
+           - The rule is now wrong and a saved exception item removes the events of the test:
+             return kind "fix_rule" with a narrower version of that item, and its item_id in
              exception_item_id. Check it first: security.propose_rule_exception, then
              security.run_rule_tests with exception_attachment_id and replace_exception_item_id.
            - The test is outdated: return kind "update_test" with test_id and the changed
@@ -403,9 +436,8 @@ steps:
     on-failure:
       continue: true
 
-  # One gate call for each kind, because the action workflow id must be literal. A fix of the
-  # rule has no action: the analyst applies it in the rule exception flyout, which runs the
-  # tests before it saves. Its action input keeps the rule and the case for the worker.
+  # One gate call for each kind, because the action workflow id must be literal. Each action
+  # runs as the approver.
   - name: propose
     type: switch
     expression: "{{ steps.build_proposal.output.proposal.kind }}"
@@ -461,6 +493,7 @@ steps:
                 confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
                 category: configure
                 autoApprove: false
+    # fix_rule: the action replaces the conditions of the exception item after it checks the proof.
     default:
       - name: propose_fix_rule
         type: workflow.execute
@@ -471,11 +504,12 @@ steps:
             conversationId: "{{ steps.create_investigation.output.conversation_id }}"
             title: "{{ steps.build_proposal.output.proposal.title }}"
             comment: "{{ steps.build_proposal.output.proposal.comment }}"
+            actionWorkflowId: system-alertzero-action-replace-rule-exception
             actionInput: "${{ steps.build_proposal.output.proposal.action_input }}"
             impact: "{{ steps.build_proposal.output.proposal.impact }}"
             confidence: "{{ steps.build_proposal.output.proposal.confidence | default: 'medium' }}"
-            # No action, so no inherited category, and the queue drops an uncategorised proposal.
             category: configure
+            autoApprove: false
 
   # `decision` is what the analyst concluded, `status` is how far the action got.
   - name: record_decision
@@ -494,7 +528,8 @@ steps:
       applied: >-
         ${{ steps.propose_add_tests.output.status == 'succeeded'
           or steps.propose_update_test.output.status == 'succeeded'
-          or steps.propose_remove_tests.output.status == 'succeeded' }}
+          or steps.propose_remove_tests.output.status == 'succeeded'
+          or steps.propose_fix_rule.output.status == 'succeeded' }}
 
   # A gate timeout leaves the investigation open on purpose: nobody decided.
   - name: close_investigation_approved

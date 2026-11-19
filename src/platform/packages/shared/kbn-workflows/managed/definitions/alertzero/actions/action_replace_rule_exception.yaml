@@ -1,0 +1,273 @@
+version: "1"
+name: Replace a rule exception item
+description: >
+  AlertZero action: replaces the conditions of an exception item of a detection rule with the
+  fix that the rule tests worker proposed. Executed by the proposal gate once an analyst
+  approves, so the change is attributed to the approver. It changes the item only when the
+  rule and the item did not change after the proposal, and the tests with the fix give the same
+  results as the proof of the proposal.
+enabled: true
+tags:
+  # Generic tag every action workflow carries, so the catalog can be
+  # discovered by tag rather than a hardcoded list.
+  - action
+  - alertzero
+consts:
+  # Self-describing catalog metadata, read back by the proposals service when a
+  # proposal referencing this workflow is created or rendered.
+  actionMetadata:
+    name: Replace a rule exception item
+    description: Replaces the conditions of an exception item of a detection rule after the rule tests prove the fix.
+    category: configure
+    impact: medium
+    reversible: true
+    approvalPolicy: always-gate
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        actionInput:
+          type: object
+          description: The fix and its proof, from the rule tests worker.
+          properties:
+            rule_tests_kind:
+              type: string
+            rule_id:
+              type: string
+              minLength: 1
+              maxLength: 512
+              description: The `rule_id` of the rule.
+            rule_object_id:
+              type: string
+              maxLength: 512
+            expected_revision:
+              type: integer
+              minimum: 0
+              description: >-
+                The revision of the rule when the proposal was created. If the rule has
+                changed since, the item is not changed.
+            cases:
+              type: array
+            exception:
+              type: object
+              properties:
+                item_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                list_id:
+                  type: string
+                  maxLength: 256
+                namespace_type:
+                  type: string
+                  enum: [single, agnostic]
+                item_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  description: The `_version` of the item when the proposal was created.
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                entries:
+                  type: array
+                  description: The proposed conditions, as the exception card shows them.
+                api_entries:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: The proposed conditions, in the format of the exception lists API.
+              required:
+                - item_id
+                - namespace_type
+                - item_version
+                - name
+                - api_entries
+            proof_test_ids:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+                maxLength: 256
+            proof_signature:
+              type: string
+              maxLength: 30000
+              description: '"<test id>:<status>;" for each test of the proof, in the order of proof_test_ids.'
+            proof_passed:
+              type: integer
+              minimum: 0
+          required:
+            - rule_id
+            - expected_revision
+            - exception
+            - proof_test_ids
+            - proof_signature
+      required:
+        - actionInput
+      additionalProperties: false
+outputs:
+  - name: item_id
+    type: string
+  - name: passed
+    type: number
+steps:
+  - name: fetch_rule
+    type: kibana.request
+    with:
+      fetcher:
+        follow_redirects: false
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?rule_id={{ inputs.actionInput.rule_id | url_encode }}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+    on-failure:
+      continue: true
+
+  - name: fail_rule_deleted
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil and steps.fetch_rule.error.message contains 'HTTP 404' }}"
+    with:
+      message: >-
+        The rule was deleted after this proposal was created, so the exception can't be
+        changed. Approving again won't work, so decline it.
+
+  - name: fail_rule_read
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.error != nil }}"
+    with:
+      message: "{{ steps.fetch_rule.error.message }}"
+
+  - name: fail_rule_changed
+    type: workflow.fail
+    if: "${{ steps.fetch_rule.output.revision != inputs.actionInput.expected_revision }}"
+    with:
+      message: >-
+        The rule was changed by "{{ steps.fetch_rule.output.updated_by }}" after this
+        proposal was created, so the exception is not changed. Approving again won't work, so
+        decline it. The next run of the worker checks the rule again.
+
+  - name: fetch_item
+    type: kibana.request
+    with:
+      fetcher:
+        follow_redirects: false
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/exception_lists/items?item_id={{ inputs.actionInput.exception.item_id | url_encode }}&namespace_type={{ inputs.actionInput.exception.namespace_type }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+    on-failure:
+      continue: true
+
+  - name: fail_item_deleted
+    type: workflow.fail
+    if: "${{ steps.fetch_item.error != nil and steps.fetch_item.error.message contains 'HTTP 404' }}"
+    with:
+      message: >-
+        The exception item "{{ inputs.actionInput.exception.name }}" was deleted after this
+        proposal was created, so the fix can't be applied. Approving again won't work, so
+        decline it.
+
+  - name: fail_item_read
+    type: workflow.fail
+    if: "${{ steps.fetch_item.error != nil }}"
+    with:
+      message: "{{ steps.fetch_item.error.message }}"
+
+  - name: fail_item_changed
+    type: workflow.fail
+    if: "${{ steps.fetch_item.output._version != inputs.actionInput.exception.item_version }}"
+    with:
+      message: >-
+        The exception item "{{ steps.fetch_item.output.name }}" was changed by
+        "{{ steps.fetch_item.output.updated_by }}" at {{ steps.fetch_item.output.updated_at }},
+        after this proposal was created. The proof is for the old item, so the item is not
+        changed. Approving again won't work, so decline it. The next run of the worker checks
+        the rule again.
+
+  # The same tests with the same exception as the proof. A changed run does not store results.
+  - name: run_with_fix
+    type: kibana.request
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_run"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        rule_id: "{{ inputs.actionInput.rule_id }}"
+        test_ids: "${{ inputs.actionInput.proof_test_ids }}"
+        exception_items:
+          - item_id: "{{ inputs.actionInput.exception.item_id }}"
+            name: "{{ inputs.actionInput.exception.name }}"
+            entries: "${{ inputs.actionInput.exception.api_entries }}"
+
+  - name: check_proof
+    type: data.set
+    with:
+      signature: "{%- for row in steps.run_with_fix.output.results -%}{{ row.test_id }}:{{ row.result.status }};{%- endfor -%}"
+      passed: "${{ steps.run_with_fix.output.results | where_exp: 'row', \"row.result.status == 'passed'\" | size }}"
+      total: "${{ steps.run_with_fix.output.results | size }}"
+
+  - name: fail_proof_differs
+    type: workflow.fail
+    if: "${{ steps.check_proof.output.signature != inputs.actionInput.proof_signature }}"
+    with:
+      message: >-
+        With the proposed exception, the tests now give other results than the proof:
+        {{ steps.check_proof.output.passed }} of {{ steps.check_proof.output.total }} pass now,
+        {{ inputs.actionInput.proof_passed }} passed in the proof. The tests or the data changed
+        after this proposal, so the exception item is not changed. Approving again won't work,
+        so decline it. The next run of the worker checks the rule again.
+
+  # `_version` makes the write fail when the item changes between the check and the write. The
+  # other fields of the item stay as they are; the comment is added to its comments.
+  - name: replace_item
+    type: kibana.request
+    with:
+      method: PUT
+      path: "/s/{{ workflow.spaceId }}/api/exception_lists/items"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+      body:
+        item_id: "{{ inputs.actionInput.exception.item_id }}"
+        namespace_type: "{{ inputs.actionInput.exception.namespace_type }}"
+        _version: "{{ inputs.actionInput.exception.item_version }}"
+        name: "{{ inputs.actionInput.exception.name }}"
+        description: "{{ steps.fetch_item.output.description }}"
+        type: "{{ steps.fetch_item.output.type }}"
+        entries: "${{ inputs.actionInput.exception.api_entries }}"
+        tags: "${{ steps.fetch_item.output.tags }}"
+        os_types: "${{ steps.fetch_item.output.os_types }}"
+        expire_time: "${{ steps.fetch_item.output.expire_time }}"
+        comments:
+          - comment: "The conditions were changed by an approved proposal of the AlertZero Rule Tests worker. With them, {{ steps.check_proof.output.passed }} of {{ steps.check_proof.output.total }} rule tests pass."
+
+  # The tests run once with the saved item and store their results, as the approver. A failed
+  # run does not undo the change.
+  - name: run_tests
+    type: kibana.request
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/rule_tests/_run"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        rule_id: "{{ inputs.actionInput.rule_id }}"
+        test_ids: "${{ inputs.actionInput.proof_test_ids }}"
+    on-failure:
+      continue: true
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      item_id: "{{ inputs.actionInput.exception.item_id }}"
+      passed: "${{ steps.check_proof.output.passed }}"

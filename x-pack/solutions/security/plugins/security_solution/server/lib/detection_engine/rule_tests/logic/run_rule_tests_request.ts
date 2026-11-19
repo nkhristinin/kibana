@@ -110,8 +110,8 @@ export interface RunRuleTestsListener {
 
 /**
  * Runs tests of a rule: saved tests (by ID, or the first 20 of the rule), or one draft. With a
- * changed rule or exception items that are not saved, the results are not stored. The listener
- * gets the start and the result of each test, for a streamed response.
+ * changed rule or exception items that are not saved, or with `store_results: false`, the results
+ * are not stored. The listener gets the start and the result of each test, for a streamed response.
  */
 export const runRuleTestsRequest = async (
   deps: RunRuleTestsRequestDeps,
@@ -121,6 +121,7 @@ export const runRuleTestsRequest = async (
     draft,
     rule: changedRule,
     exception_items: changedExceptionItems,
+    store_results: storeResults,
   }: RunRuleTestsRequestBody,
   listener: RunRuleTestsListener = {},
   /** Internal: several drafts in one run, for the drafts card of the AI agent. */
@@ -134,7 +135,8 @@ export const runRuleTestsRequest = async (
   // A changed rule or changed exception items: the results are for changes that are not
   // saved, so they are not stored.
   const rule = changedRule ? mergeChangedRule(savedRule, changedRule) : savedRule;
-  const isChangedRun = changedRule != null || changedExceptionItems != null;
+  const storesResults =
+    changedRule == null && changedExceptionItems == null && storeResults !== false;
 
   const testsClient = createRuleTestsClient(savedObjectsClient);
   // A test that cannot be read (deleted, or no access) gets an error result. The others run.
@@ -230,7 +232,7 @@ export const runRuleTestsRequest = async (
     onTestStart: (position) => listener.onTestStart?.(tests[position].id, position),
     onTestResult: (position, result) => {
       const test = tests[position];
-      const testId = !isChangedRun && !listener.isCancelled?.() ? test.id : undefined;
+      const testId = storesResults && !listener.isCancelled?.() ? test.id : undefined;
       const save = testId
         ? testsClient.saveResult(testId, result, test.version).catch((error) => {
             // A user with read access can run tests, but cannot save the result.

@@ -50,20 +50,32 @@ export const EMPTY_BODY_1 = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.tab.emptyBody1',
   {
     defaultMessage:
-      'A test is a set of events and the expected result: the rule must create an alert, or must not. Kibana runs the real rule on the events, in a temporary index. Your data and your alerts do not change.',
+      'A test is a set of events and the result that the rule must give: an alert, or no alert. Kibana runs the rule on the events in a temporary index. Your data and your alerts do not change.',
   }
 );
 export const EMPTY_BODY_2 = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.tab.emptyBody2',
   {
     defaultMessage:
-      'Tests show when a change to the rule breaks a detection. When you save the rule, you can run its tests first. When you add or edit a rule exception, Kibana runs the tests before it saves the exception.',
+      'When you change the rule or its exceptions, the tests show if a detection breaks.',
   }
 );
 export const CREATE_TEST = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.tab.createTest',
   {
     defaultMessage: 'Create test',
+  }
+);
+export const MORE_WAYS_TO_CREATE_TEST = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.tab.moreWaysToCreateTest',
+  {
+    defaultMessage: 'More ways to create a test',
+  }
+);
+export const CREATE_FROM_JSON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.tab.createFromJson',
+  {
+    defaultMessage: 'Paste events as JSON',
   }
 );
 export const RUN_ALL_TESTS = i18n.translate(
@@ -359,18 +371,12 @@ export const COUNT_INVALID = i18n.translate(
 export const EVENTS_TITLE = (count: number) =>
   i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.flyout.eventsTitle', {
     values: { count },
-    defaultMessage: 'Events ({count})',
+    defaultMessage: '{count, plural, =0 {Events} other {Events (#)}}',
   });
 export const EVENTS_REQUIRED = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.flyout.eventsRequired',
   {
     defaultMessage: 'Add at least one event.',
-  }
-);
-export const ADD_EVENTS = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleTests.flyout.addEvents',
-  {
-    defaultMessage: 'Add events',
   }
 );
 export const ADD_EVENTS_PASTE = i18n.translate(
@@ -385,6 +391,18 @@ export const ADD_EVENTS_ALERT = i18n.translate(
     defaultMessage: 'From an alert of this rule',
   }
 );
+export const ADD_EVENT = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.flyout.addEvent',
+  {
+    defaultMessage: 'Add event',
+  }
+);
+export const MORE_WAYS_TO_ADD_EVENTS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.flyout.moreWaysToAddEvents',
+  {
+    defaultMessage: 'More ways to add events',
+  }
+);
 export const ALERT_EVENTS_NOT_AVAILABLE = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.flyout.alertEventsNotAvailable',
   {
@@ -395,7 +413,7 @@ export const ALERT_EVENTS_NOT_AVAILABLE = i18n.translate(
 export const EDIT_AS_JSON = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.flyout.editAsJson',
   {
-    defaultMessage: 'Edit as JSON',
+    defaultMessage: 'Edit all events as JSON',
   }
 );
 export const APPLY = i18n.translate(
@@ -716,6 +734,34 @@ export const ALERTS_TITLE = (count: number) =>
     values: { count },
     defaultMessage: 'Alerts that the rule created ({count})',
   });
+export const RESULT_EXPECTED = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.result.expected',
+  {
+    defaultMessage: 'The test expects',
+  }
+);
+export const RESULT_CREATED = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.result.created',
+  {
+    defaultMessage: 'The rule created',
+  }
+);
+export const CREATED_ALERTS = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.result.createdAlerts', {
+    values: { count },
+    defaultMessage: '{count, plural, =0 {No alert} one {# alert} other {# alerts}}',
+  });
+export const STATUS_CREATED = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.status.created', {
+    values: { count },
+    defaultMessage:
+      'The rule created {count, plural, =0 {no alert} one {# alert} other {# alerts}}',
+  });
+export const FAILED_TESTS_BADGE = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.tab.failedTestsBadge', {
+    values: { count },
+    defaultMessage: '{count, plural, one {# rule test fails} other {# rule tests fail}}',
+  });
 export const ALERTS_HELP = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.result.alertsHelp',
   {
@@ -727,12 +773,6 @@ export const ALERTS_SHOWN = (shown: number) =>
     values: { shown },
     defaultMessage: 'The table shows the first {shown}.',
   });
-export const NO_ALERTS = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleTests.result.noAlerts',
-  {
-    defaultMessage: 'The rule created no alert.',
-  }
-);
 export const RESULT_ALERTS_CAPTION = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.result.alertsCaption',
   {
@@ -857,6 +897,12 @@ export const CHECK_OUTSIDE_LOOKBACK = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.check.outsideLookback',
   {
     defaultMessage: 'Outside the look-back',
+  }
+);
+export const CHECK_REMOVED_BY_EXCEPTION = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.check.removedByException',
+  {
+    defaultMessage: 'Removed by an exception',
   }
 );
 export const EVENT_CHECK = (position: number, check: string) =>
@@ -1164,8 +1210,22 @@ export const PASTE_INDICATORS_HELP = i18n.translate(
 export const INDICATORS_TITLE = (count: number) =>
   i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.indicators.title', {
     values: { count },
-    defaultMessage: 'Threat indicators ({count})',
+    defaultMessage: '{count, plural, =0 {Threat indicators} other {Threat indicators (#)}}',
   });
+
+export const ADD_INDICATOR = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.indicators.addOne',
+  {
+    defaultMessage: 'Add indicator',
+  }
+);
+
+export const MORE_WAYS_TO_ADD_INDICATORS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.indicators.moreWaysToAdd',
+  {
+    defaultMessage: 'More ways to add indicators',
+  }
+);
 
 export const INDICATORS_HELP = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.indicators.help',
@@ -1180,13 +1240,6 @@ export const INDICATORS_EMPTY = i18n.translate(
   {
     defaultMessage:
       'No indicators. An indicator match rule makes an alert only when an indicator matches an event. A new indicator gets the values of the events for the fields of the threat mapping.',
-  }
-);
-
-export const ADD_INDICATORS = i18n.translate(
-  'xpack.securitySolution.detectionEngine.ruleTests.indicators.add',
-  {
-    defaultMessage: 'Add indicators',
   }
 );
 

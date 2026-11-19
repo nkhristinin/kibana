@@ -5,16 +5,13 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiPopover,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -30,6 +27,7 @@ import { MAX_RULE_TEST_EVENTS } from '../../../../../common/detection_engine/rul
 import { canRuleAlertsGiveSourceEvents } from '../../../../../common/detection_engine/rule_tests/utils';
 import { hasNewTermsHistoryEvent, parseEvents } from '../../utils/events';
 import * as i18n from '../../translations';
+import { SplitActionButton } from '../split_action_button';
 import { EventsTimeline } from './events_timeline';
 
 const JSON_EDITOR_OPTIONS = {
@@ -44,6 +42,8 @@ interface EventsSectionProps {
   ruleFields: string[];
   timestampFields: string[];
   checks: RuleTestEventCheck[] | undefined;
+  /** The positions (from 1) of the events that a rule exception removed in the last run. */
+  removedPositions: number[] | undefined;
   selectedPosition: number | undefined;
   isReadOnly: boolean;
   /** True when the event form has changes that are not applied. */
@@ -68,6 +68,7 @@ export const EventsSection = ({
   ruleFields,
   timestampFields,
   checks,
+  removedPositions,
   selectedPosition,
   isReadOnly,
   isLocked,
@@ -82,7 +83,6 @@ export const EventsSection = ({
   onCopy,
   onDelete,
 }: EventsSectionProps) => {
-  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const canUseAlerts = canRuleAlertsGiveSourceEvents(rule);
   const isEditingJson = eventsJson != null;
   const parsedJson = useMemo(
@@ -95,64 +95,50 @@ export const EventsSection = ({
       ? i18n.TOO_MANY_EVENTS(MAX_RULE_TEST_EVENTS)
       : undefined);
 
-  const select = (action: () => void) => () => {
-    setIsAddMenuOpen(false);
-    action();
-  };
-
+  const isFull = events.length >= MAX_RULE_TEST_EVENTS;
+  // "Add event" opens the form of a new event. The menu has the other ways to add events.
   const addEventsButton = (
-    <EuiPopover
-      isOpen={isAddMenuOpen}
-      closePopover={() => setIsAddMenuOpen(false)}
-      panelPaddingSize="none"
-      anchorPosition="downRight"
-      aria-label={i18n.ADD_EVENTS}
-      button={
-        <EuiButton
-          size="s"
-          iconType="chevronSingleDown"
-          iconSide="right"
-          onClick={() => setIsAddMenuOpen((open) => !open)}
-          isDisabled={
-            isReadOnly || isEditingJson || isLocked || events.length >= MAX_RULE_TEST_EVENTS
-          }
-          data-test-subj="ruleTestAddEventsButton"
-        >
-          {i18n.ADD_EVENTS}
-        </EuiButton>
-      }
-    >
-      <EuiContextMenuPanel
-        items={[
-          <EuiContextMenuItem
-            key="new"
-            icon="plusCircle"
-            onClick={select(onNew)}
-            data-test-subj="ruleTestAddEventsNew"
-          >
-            {i18n.NEW_EVENT}
-          </EuiContextMenuItem>,
-          <EuiContextMenuItem
-            key="paste"
-            icon="copy"
-            onClick={select(onPaste)}
-            data-test-subj="ruleTestAddEventsPaste"
-          >
-            {i18n.ADD_EVENTS_PASTE}
-          </EuiContextMenuItem>,
-          <EuiContextMenuItem
-            key="alert"
-            icon="bell"
-            disabled={!canUseAlerts}
-            toolTipContent={canUseAlerts ? undefined : i18n.ALERT_EVENTS_NOT_AVAILABLE}
-            onClick={select(onFromAlert)}
-            data-test-subj="ruleTestAddEventsAlert"
-          >
-            {i18n.ADD_EVENTS_ALERT}
-          </EuiContextMenuItem>,
-        ]}
-      />
-    </EuiPopover>
+    <SplitActionButton
+      size="s"
+      label={i18n.ADD_EVENT}
+      iconType="plusCircle"
+      onClick={onNew}
+      isDisabled={isEditingJson || isLocked}
+      isMainDisabled={isFull}
+      menuLabel={i18n.MORE_WAYS_TO_ADD_EVENTS}
+      items={[
+        {
+          id: 'paste',
+          label: i18n.ADD_EVENTS_PASTE,
+          icon: 'copy',
+          disabled: isFull,
+          onClick: onPaste,
+          'data-test-subj': 'ruleTestAddEventsPaste',
+        },
+        {
+          id: 'alert',
+          label: i18n.ADD_EVENTS_ALERT,
+          icon: 'bell',
+          disabled: !canUseAlerts || isFull,
+          toolTipContent: canUseAlerts ? undefined : i18n.ALERT_EVENTS_NOT_AVAILABLE,
+          onClick: onFromAlert,
+          'data-test-subj': 'ruleTestAddEventsAlert',
+        },
+        ...(events.length > 0
+          ? [
+              {
+                id: 'json',
+                label: i18n.EDIT_AS_JSON,
+                icon: 'code',
+                hasSeparator: true,
+                onClick: () => onEventsJsonChange(JSON.stringify(events, null, 2)),
+                'data-test-subj': 'ruleTestEditAsJson',
+              },
+            ]
+          : []),
+      ]}
+      data-test-subj="ruleTestAddEventsButton"
+    />
   );
 
   const renderBody = () => {
@@ -200,16 +186,7 @@ export const EventsSection = ({
           titleSize="xs"
           title={<h4>{i18n.EVENTS_EMPTY_TITLE}</h4>}
           body={<p>{i18n.EVENTS_EMPTY_BODY}</p>}
-          actions={
-            isReadOnly
-              ? undefined
-              : [
-                  <EuiButton key="new" size="s" fill iconType="plusCircle" onClick={onNew}>
-                    {i18n.NEW_EVENT}
-                  </EuiButton>,
-                  addEventsButton,
-                ]
-          }
+          actions={isReadOnly ? undefined : addEventsButton}
         />
       );
     }
@@ -221,6 +198,7 @@ export const EventsSection = ({
         ruleFields={ruleFields}
         timestampFields={timestampFields}
         checks={checks}
+        removedPositions={removedPositions}
         selectedPosition={selectedPosition}
         isReadOnly={isReadOnly}
         isLocked={isLocked}
@@ -234,32 +212,21 @@ export const EventsSection = ({
 
   return (
     <section data-test-subj="ruleTestEvents">
-      <EuiFlexGroup alignItems="flexEnd" justifyContent="spaceBetween" responsive={false}>
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
         <EuiFlexItem>
           <EuiTitle size="xs">
             <h3>{i18n.EVENTS_TITLE(events.length)}</h3>
           </EuiTitle>
-          <EuiText size="xs" color="subdued">
-            {i18n.EVENTS_HELP}
-          </EuiText>
         </EuiFlexItem>
         {events.length > 0 && !isReadOnly && !isEditingJson && (
-          <>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="s"
-                iconType="code"
-                isDisabled={isLocked}
-                onClick={() => onEventsJsonChange(JSON.stringify(events, null, 2))}
-                data-test-subj="ruleTestEditAsJson"
-              >
-                {i18n.EDIT_AS_JSON}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>{addEventsButton}</EuiFlexItem>
-          </>
+          <EuiFlexItem grow={false}>{addEventsButton}</EuiFlexItem>
         )}
       </EuiFlexGroup>
+      {events.length > 0 && (
+        <EuiText size="xs" color="subdued">
+          {i18n.EVENTS_HELP}
+        </EuiText>
+      )}
       <EuiSpacer size="m" />
       {showRequiredError && (
         <>

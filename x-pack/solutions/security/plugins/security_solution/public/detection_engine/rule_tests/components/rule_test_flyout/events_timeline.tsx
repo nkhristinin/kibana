@@ -54,14 +54,30 @@ type NewTermsPhase = 'run' | 'history' | 'too_old';
 const CheckBadges = ({
   check,
   kind,
+  isRemovedByException,
 }: {
   check: RuleTestEventCheck | undefined;
   kind: TestDocumentKind;
+  isRemovedByException: boolean;
 }) => {
   if (!check) {
     return null;
   }
   const isIndicator = kind === 'indicator';
+  // A green "Matches the query" on an event that an exception removed hides why a test fails.
+  if (isRemovedByException) {
+    return (
+      <EuiFlexItem grow={false}>
+        <EuiBadge
+          color="warning"
+          iconType="minusCircle"
+          data-test-subj="ruleTestRemovedByException"
+        >
+          {i18n.CHECK_REMOVED_BY_EXCEPTION}
+        </EuiBadge>
+      </EuiFlexItem>
+    );
+  }
   return (
     <>
       {check.matches_query === true && (
@@ -103,6 +119,8 @@ interface EventsTimelineProps {
   timestampFields: string[];
   /** The checks of the last run, when the run used these documents. */
   checks: RuleTestEventCheck[] | undefined;
+  /** The positions (from 1) of the events that a rule exception removed in the last run. */
+  removedPositions?: number[];
   selectedPosition: number | undefined;
   isReadOnly: boolean;
   /** True when the event form has changes that are not applied. The actions wait for them. */
@@ -126,6 +144,7 @@ export const EventsTimeline = ({
   ruleFields,
   timestampFields,
   checks,
+  removedPositions,
   selectedPosition,
   isReadOnly,
   isLocked,
@@ -233,70 +252,83 @@ export const EventsTimeline = ({
                     {getTimeText(event, position)}
                   </EuiBadge>
                 </EuiFlexItem>
-                <CheckBadges check={checks?.[position]} kind={kind} />
+                <CheckBadges
+                  check={checks?.[position]}
+                  kind={kind}
+                  isRemovedByException={removedPositions?.includes(position + 1) ?? false}
+                />
                 <EuiFlexItem />
+                {/* Edit, copy and delete are icons, so a long check badge leaves them on one line. */}
                 <EuiFlexItem grow={false}>
-                  <EuiToolTip content={isLocked ? i18n.APPLY_OR_CANCEL_FIRST : undefined}>
-                    <EuiButtonEmpty
-                      size="xs"
-                      iconType={isReadOnly ? 'eye' : 'pencil'}
-                      isDisabled={isLocked}
-                      onClick={() => onOpen(position)}
-                      aria-label={`${isReadOnly ? i18n.VIEW_EVENT : i18n.EDIT_EVENT} ${labels.title(
-                        position + 1
-                      )}`}
-                      data-test-subj="ruleTestEditEvent"
-                    >
-                      {isReadOnly ? i18n.VIEW_EVENT : i18n.EDIT_EVENT}
-                    </EuiButtonEmpty>
-                  </EuiToolTip>
+                  <EuiFlexGroup gutterSize="xs" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <EuiToolTip
+                        content={
+                          isLocked
+                            ? i18n.APPLY_OR_CANCEL_FIRST
+                            : `${isReadOnly ? i18n.VIEW_EVENT : i18n.EDIT_EVENT} ${labels.title(
+                                position + 1
+                              )}`
+                        }
+                        disableScreenReaderOutput={!isLocked}
+                      >
+                        <EuiButtonIcon
+                          size="xs"
+                          iconType={isReadOnly ? 'eye' : 'pencil'}
+                          isDisabled={isLocked}
+                          onClick={() => onOpen(position)}
+                          aria-label={`${
+                            isReadOnly ? i18n.VIEW_EVENT : i18n.EDIT_EVENT
+                          } ${labels.title(position + 1)}`}
+                          data-test-subj="ruleTestEditEvent"
+                        />
+                      </EuiToolTip>
+                    </EuiFlexItem>
+                    {!isReadOnly && (
+                      <>
+                        <EuiFlexItem grow={false}>
+                          <EuiToolTip
+                            content={
+                              isFull
+                                ? i18n.MAX_DOCUMENTS_REACHED(MAX_RULE_TEST_EVENTS)
+                                : isLocked
+                                ? i18n.APPLY_OR_CANCEL_FIRST
+                                : labels.copy(position + 1)
+                            }
+                            disableScreenReaderOutput={!isLocked && !isFull}
+                          >
+                            <EuiButtonIcon
+                              iconType="copy"
+                              size="xs"
+                              isDisabled={isLocked || isFull}
+                              aria-label={labels.copy(position + 1)}
+                              onClick={() => onCopy(position)}
+                              data-test-subj="ruleTestTimelineCopyEvent"
+                            />
+                          </EuiToolTip>
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiToolTip
+                            content={
+                              isLocked ? i18n.APPLY_OR_CANCEL_FIRST : labels.remove(position + 1)
+                            }
+                            disableScreenReaderOutput={!isLocked}
+                          >
+                            <EuiButtonIcon
+                              iconType="trash"
+                              size="xs"
+                              color="danger"
+                              isDisabled={isLocked}
+                              aria-label={labels.remove(position + 1)}
+                              onClick={() => onDelete(position)}
+                              data-test-subj="ruleTestTimelineDeleteEvent"
+                            />
+                          </EuiToolTip>
+                        </EuiFlexItem>
+                      </>
+                    )}
+                  </EuiFlexGroup>
                 </EuiFlexItem>
-                {!isReadOnly && (
-                  // Copy and delete stay together when the row wraps.
-                  <EuiFlexItem grow={false}>
-                    <EuiFlexGroup gutterSize="xs" responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <EuiToolTip
-                          content={
-                            isFull
-                              ? i18n.MAX_DOCUMENTS_REACHED(MAX_RULE_TEST_EVENTS)
-                              : isLocked
-                              ? i18n.APPLY_OR_CANCEL_FIRST
-                              : labels.copy(position + 1)
-                          }
-                          disableScreenReaderOutput={!isLocked && !isFull}
-                        >
-                          <EuiButtonIcon
-                            iconType="copy"
-                            size="xs"
-                            isDisabled={isLocked || isFull}
-                            aria-label={labels.copy(position + 1)}
-                            onClick={() => onCopy(position)}
-                            data-test-subj="ruleTestTimelineCopyEvent"
-                          />
-                        </EuiToolTip>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiToolTip
-                          content={
-                            isLocked ? i18n.APPLY_OR_CANCEL_FIRST : labels.remove(position + 1)
-                          }
-                          disableScreenReaderOutput={!isLocked}
-                        >
-                          <EuiButtonIcon
-                            iconType="trash"
-                            size="xs"
-                            color="danger"
-                            isDisabled={isLocked}
-                            aria-label={labels.remove(position + 1)}
-                            onClick={() => onDelete(position)}
-                            data-test-subj="ruleTestTimelineDeleteEvent"
-                          />
-                        </EuiToolTip>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiFlexItem>
-                )}
               </EuiFlexGroup>
               {shownFields.length > 0 && (
                 <>

@@ -5,19 +5,8 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
-import {
-  EuiButton,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiPopover,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui';
+import React from 'react';
+import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
 import type {
   RuleTestEventCheck,
@@ -26,6 +15,7 @@ import type {
 import { MAX_RULE_TEST_EVENTS } from '../../../../../common/detection_engine/rule_tests/constants';
 import { INDICATOR_TIMESTAMP_FIELD } from '../../../../../common/detection_engine/rule_tests/utils';
 import * as i18n from '../../translations';
+import { SplitActionButton } from '../split_action_button';
 import { EventsTimeline } from './events_timeline';
 
 const INDICATOR_TIMESTAMP_FIELDS = [INDICATOR_TIMESTAMP_FIELD];
@@ -61,68 +51,40 @@ export const IndicatorsSection = ({
   onCopy,
   onDelete,
 }: IndicatorsSectionProps) => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const select = (action: () => void) => () => {
-    setIsMenuOpen(false);
-    action();
-  };
-
   return (
     <section data-test-subj="ruleTestIndicators">
-      <EuiFlexGroup alignItems="flexEnd" justifyContent="spaceBetween" responsive={false}>
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
         <EuiFlexItem>
           <EuiTitle size="xs">
             <h3>{i18n.INDICATORS_TITLE(indicators.length)}</h3>
           </EuiTitle>
-          <EuiText size="xs" color="subdued">
-            {i18n.INDICATORS_HELP}
-          </EuiText>
         </EuiFlexItem>
         {!isReadOnly && (
           <EuiFlexItem grow={false}>
-            <EuiPopover
-              isOpen={isMenuOpen}
-              closePopover={() => setIsMenuOpen(false)}
-              panelPaddingSize="none"
-              anchorPosition="downRight"
-              aria-label={i18n.ADD_INDICATORS}
-              button={
-                <EuiButton
-                  size="s"
-                  iconType="chevronSingleDown"
-                  iconSide="right"
-                  isDisabled={isLocked || indicators.length >= MAX_RULE_TEST_EVENTS}
-                  onClick={() => setIsMenuOpen((open) => !open)}
-                  data-test-subj="ruleTestAddIndicatorsButton"
-                >
-                  {i18n.ADD_INDICATORS}
-                </EuiButton>
-              }
-            >
-              <EuiContextMenuPanel
-                items={[
-                  <EuiContextMenuItem
-                    key="new"
-                    icon="plusCircle"
-                    onClick={select(onNew)}
-                    data-test-subj="ruleTestAddIndicatorNew"
-                  >
-                    {i18n.NEW_INDICATOR}
-                  </EuiContextMenuItem>,
-                  <EuiContextMenuItem
-                    key="paste"
-                    icon="copy"
-                    onClick={select(onPaste)}
-                    data-test-subj="ruleTestAddIndicatorsPaste"
-                  >
-                    {i18n.ADD_EVENTS_PASTE}
-                  </EuiContextMenuItem>,
-                ]}
-              />
-            </EuiPopover>
+            <SplitActionButton
+              size="s"
+              label={i18n.ADD_INDICATOR}
+              iconType="plusCircle"
+              onClick={onNew}
+              isDisabled={isLocked || indicators.length >= MAX_RULE_TEST_EVENTS}
+              menuLabel={i18n.MORE_WAYS_TO_ADD_INDICATORS}
+              items={[
+                {
+                  id: 'paste',
+                  label: i18n.ADD_EVENTS_PASTE,
+                  icon: 'copy',
+                  onClick: onPaste,
+                  'data-test-subj': 'ruleTestAddIndicatorsPaste',
+                },
+              ]}
+              data-test-subj="ruleTestAddIndicatorsButton"
+            />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
+      <EuiText size="xs" color="subdued">
+        {i18n.INDICATORS_HELP}
+      </EuiText>
       <EuiSpacer size="m" />
       {indicators.length === 0 ? (
         <EuiPanel color="subdued" paddingSize="m" hasShadow={false}>

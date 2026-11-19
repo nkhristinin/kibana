@@ -6,7 +6,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import { useLocation } from 'react-router-dom';
+import { css } from '@emotion/react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBasicTable,
@@ -47,6 +49,19 @@ import { getRuleTypeChange, RuleTypeChangedCallout } from './rule_test_review';
 import type { RuleTestStatusFilter } from './rule_test_status';
 import type { RuleTestChildPanel } from './rule_test_flyout';
 import { RuleTestFlyout } from './rule_test_flyout';
+import type { SplitActionMenuItem } from './split_action_button';
+import { SplitActionButton } from './split_action_button';
+
+// The prompt sits in the middle of the free space of the tab, not at its top.
+const centeredStateCss = css`
+  min-height: 60vh;
+`;
+
+const CenteredState = ({ children }: PropsWithChildren) => (
+  <EuiFlexGroup justifyContent="center" alignItems="center" css={centeredStateCss}>
+    <EuiFlexItem grow={false}>{children}</EuiFlexItem>
+  </EuiFlexGroup>
+);
 
 interface RuleTestsTabProps {
   rule: RuleResponse | null;
@@ -225,9 +240,21 @@ export const RuleTestsTab = ({
         name: i18n.COLUMN_TEST,
         // The test name and description take the free space, and never less than 240 px.
         minWidth: '240px',
+        // A failed test opens on its result: the reason is the first thing to read.
         render: (test: RuleTestSummary) => (
           <div>
-            <EuiLink onClick={() => openTest(test)} data-test-subj="ruleTestName">
+            <EuiLink
+              onClick={() =>
+                openTest(
+                  test,
+                  getTestStatusFilter(getLatestResult(test.id, test.last_result), ruleRef) ===
+                    'failed'
+                    ? 'result'
+                    : undefined
+                )
+              }
+              data-test-subj="ruleTestName"
+            >
               {test.name}
             </EuiLink>
             {test.description && (
@@ -344,32 +371,92 @@ export const RuleTestsTab = ({
 
   if (!isRuleTypeSupportedByTests(rule.type)) {
     return (
-      <EuiEmptyPrompt
-        color="subdued"
-        iconType="flask"
-        title={<h3>{i18n.NOT_SUPPORTED_TITLE}</h3>}
-        body={<p>{i18n.NOT_SUPPORTED_BODY}</p>}
-        data-test-subj="ruleTestsNotSupported"
-      />
+      <CenteredState>
+        <EuiEmptyPrompt
+          color="subdued"
+          iconType="flask"
+          title={<h3>{i18n.NOT_SUPPORTED_TITLE}</h3>}
+          body={<p>{i18n.NOT_SUPPORTED_BODY}</p>}
+          data-test-subj="ruleTestsNotSupported"
+        />
+      </CenteredState>
     );
   }
 
   if (isError) {
     return (
-      <EuiEmptyPrompt
-        color="danger"
-        iconType="error"
-        title={<h3>{i18n.LOAD_ERROR_TITLE}</h3>}
-        actions={
-          <EuiButton color="danger" iconType="refresh" onClick={() => refetch()}>
-            {i18n.TRY_AGAIN}
-          </EuiButton>
-        }
-      />
+      <CenteredState>
+        <EuiEmptyPrompt
+          color="danger"
+          iconType="error"
+          title={<h3>{i18n.LOAD_ERROR_TITLE}</h3>}
+          actions={
+            <EuiButton color="danger" iconType="refresh" onClick={() => refetch()}>
+              {i18n.TRY_AGAIN}
+            </EuiButton>
+          }
+        />
+      </CenteredState>
     );
   }
 
   const allTests = tests ?? [];
+  const canUseAlerts = canRuleAlertsGiveSourceEvents(rule);
+  const askAiItem = (
+    label: string,
+    question: string,
+    dataTestSubj: string
+  ): SplitActionMenuItem => ({
+    id: 'ai',
+    label,
+    icon: 'sparkles',
+    hasSeparator: true,
+    onClick: () => askAi(question),
+    'data-test-subj': dataTestSubj,
+  });
+  const writeWithAiItem =
+    allTests.length === 0
+      ? askAiItem(
+          i18n.WRITE_TESTS_WITH_AI,
+          i18n.ASK_AI_WRITE_TESTS_QUESTION,
+          'ruleTestsWriteWithAi'
+        )
+      : askAiItem(
+          i18n.WRITE_MORE_TESTS_WITH_AI,
+          i18n.ASK_AI_WRITE_MORE_TESTS_QUESTION,
+          'ruleTestsWriteMoreWithAi'
+        );
+  // "Create test" is the main action. The menu has the other ways to start a test.
+  const createTestButton = (
+    <SplitActionButton
+      fill
+      label={i18n.CREATE_TEST}
+      iconType="plusCircle"
+      onClick={() => setFlyout({ mode: 'create' })}
+      menuLabel={i18n.MORE_WAYS_TO_CREATE_TEST}
+      items={[
+        {
+          id: 'alert',
+          label: i18n.START_FROM_ALERT,
+          icon: 'bell',
+          disabled: !canUseAlerts,
+          toolTipContent: canUseAlerts ? undefined : i18n.ALERT_EVENTS_NOT_AVAILABLE,
+          onClick: () => setFlyout({ mode: 'create', initialChild: { type: 'alert' } }),
+          'data-test-subj': 'ruleTestsStartFromAlert',
+        },
+        {
+          id: 'paste',
+          label: i18n.CREATE_FROM_JSON,
+          icon: 'copy',
+          onClick: () =>
+            setFlyout({ mode: 'create', initialChild: { type: 'paste', kind: 'event' } }),
+          'data-test-subj': 'ruleTestsCreateFromJson',
+        },
+        ...(isAskAiAvailable ? [writeWithAiItem] : []),
+      ]}
+      data-test-subj="ruleTestsCreateButton"
+    />
+  );
   // With details, every row shows the events and the "Why" of its test under it.
   const expandedRows = showDetails
     ? Object.fromEntries(
@@ -400,59 +487,21 @@ export const RuleTestsTab = ({
   if (allTests.length === 0) {
     return (
       <>
-        <EuiEmptyPrompt
-          color="subdued"
-          iconType="plusCircle"
-          title={<h3>{i18n.EMPTY_TITLE}</h3>}
-          body={
-            <>
-              <p>{i18n.EMPTY_BODY_1}</p>
-              <p>{i18n.EMPTY_BODY_2}</p>
-            </>
-          }
-          actions={
-            canEditRules
-              ? [
-                  <EuiButton
-                    key="create"
-                    fill
-                    iconType="plusCircle"
-                    onClick={() => setFlyout({ mode: 'create' })}
-                    data-test-subj="ruleTestsCreateButton"
-                  >
-                    {i18n.CREATE_TEST}
-                  </EuiButton>,
-                  ...(isAskAiAvailable
-                    ? [
-                        <EuiButtonEmpty
-                          key="ai"
-                          iconType="sparkles"
-                          onClick={() => askAi(i18n.ASK_AI_WRITE_TESTS_QUESTION)}
-                          data-test-subj="ruleTestsWriteWithAi"
-                        >
-                          {i18n.WRITE_TESTS_WITH_AI}
-                        </EuiButtonEmpty>,
-                      ]
-                    : []),
-                  ...(canRuleAlertsGiveSourceEvents(rule)
-                    ? [
-                        <EuiButtonEmpty
-                          key="alert"
-                          iconType="bell"
-                          onClick={() =>
-                            setFlyout({ mode: 'create', initialChild: { type: 'alert' } })
-                          }
-                          data-test-subj="ruleTestsStartFromAlert"
-                        >
-                          {i18n.START_FROM_ALERT}
-                        </EuiButtonEmpty>,
-                      ]
-                    : []),
-                ]
-              : undefined
-          }
-          data-test-subj="ruleTestsEmpty"
-        />
+        <CenteredState>
+          <EuiEmptyPrompt
+            color="subdued"
+            iconType="flask"
+            title={<h3>{i18n.EMPTY_TITLE}</h3>}
+            body={
+              <>
+                <p>{i18n.EMPTY_BODY_1}</p>
+                <p>{i18n.EMPTY_BODY_2}</p>
+              </>
+            }
+            actions={canEditRules ? createTestButton : undefined}
+            data-test-subj="ruleTestsEmpty"
+          />
+        </CenteredState>
         {flyoutElement}
       </>
     );
@@ -515,7 +564,8 @@ export const RuleTestsTab = ({
             {i18n.RUN_ALL_TESTS}
           </EuiButton>
         </EuiFlexItem>
-        {isAskAiAvailable && (
+        {canEditRules && <EuiFlexItem grow={false}>{createTestButton}</EuiFlexItem>}
+        {!canEditRules && isAskAiAvailable && (
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
               iconType="sparkles"
@@ -524,18 +574,6 @@ export const RuleTestsTab = ({
             >
               {i18n.WRITE_MORE_TESTS_WITH_AI}
             </EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-        {canEditRules && (
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              iconType="plusCircle"
-              onClick={() => setFlyout({ mode: 'create' })}
-              data-test-subj="ruleTestsCreateButton"
-            >
-              {i18n.CREATE_TEST}
-            </EuiButton>
           </EuiFlexItem>
         )}
       </EuiFlexGroup>

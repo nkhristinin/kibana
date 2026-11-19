@@ -85,8 +85,8 @@ interface RuleTestStatusProps {
   showReason?: boolean;
 }
 
-// Width 0 with min width 100%: the reason takes the width of the table cell and is truncated,
-// but its length does not make the column wider.
+// Width 0 with min width 100%: the text takes the width of the table cell (the reason is
+// truncated, the created line wraps), but its length does not make the column wider.
 const reasonCss = css`
   width: 0;
   min-width: 100%;
@@ -137,18 +137,19 @@ export const RuleTestStatus = ({
       </div>
     );
   }
+  // A failed test shows only what the rule created: the Expected column has the other half.
   return (
     <div>
       <EuiHealth color={STATUS_COLOR[result.status]}>{STATUS_LABEL[result.status]}</EuiHealth>
-      {showReason && result.status !== 'passed' && (
+      {showReason && result.status === 'failed' && (
+        <EuiText size="xs" color="danger" css={reasonCss} data-test-subj="ruleTestStatusCreated">
+          {i18n.STATUS_CREATED(result.alerts_count)}
+        </EuiText>
+      )}
+      {showReason && result.status === 'error' && (
         <div css={reasonCss}>
           <EuiToolTip content={result.reason} display="block">
-            <EuiText
-              size="xs"
-              color={result.status === 'failed' ? 'danger' : 'warning'}
-              className="eui-textTruncate"
-              tabIndex={0}
-            >
+            <EuiText size="xs" color="warning" className="eui-textTruncate" tabIndex={0}>
               {result.reason}
             </EuiText>
           </EuiToolTip>

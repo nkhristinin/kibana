@@ -30,6 +30,7 @@ import type { RuleResponse } from '../../../../../common/api/detection_engine/mo
 import type {
   RuleTest,
   RuleTestEvent,
+  RuleTestExpected,
   RuleTestIndicator,
   RuleTestResult,
   RuleTestSource,
@@ -129,6 +130,8 @@ interface RuleTestFlyoutProps {
 
 interface TestRun {
   result: RuleTestResult;
+  /** The expected result that the run checked. The form can change it after the run. */
+  expected: RuleTestExpected;
   isStored: boolean;
   /** The events and indicators of the run. The checks of the run apply only to these. */
   events: RuleTestEvent[];
@@ -189,6 +192,7 @@ export const RuleTestFlyout = ({
     test?.last_result
       ? {
           result: test.last_result,
+          expected: test.expected,
           isStored: true,
           events: test.events,
           indicators: test.indicators ?? NO_INDICATORS,
@@ -281,6 +285,13 @@ export const RuleTestFlyout = ({
     run.indicators === indicators &&
     !isResultStale(run.result, rule);
   const checks = isRunCurrent ? run?.result.event_checks : undefined;
+  const removedPositions = useMemo(
+    () =>
+      isRunCurrent
+        ? run?.result.exception_matches?.flatMap(({ positions }) => positions)
+        : undefined,
+    [isRunCurrent, run]
+  );
   // The last result ran on another rule type: the events may not fit the rule now.
   const typeChange = getRuleTypeChange(run?.result, rule.type);
   // A result of another rule object or revision is not shown as the current status.
@@ -399,7 +410,7 @@ export const RuleTestFlyout = ({
     try {
       if (test && !isDirty) {
         const [{ result }] = await runSavedRuleTests(rule.rule_id, [test.id]);
-        setRun({ result, isStored: true, events, indicators });
+        setRun({ result, expected: test.expected, isStored: true, events, indicators });
         await invalidateRuleTests();
       } else {
         const { results } = await runRuleTests({
@@ -410,7 +421,13 @@ export const RuleTestFlyout = ({
             ...(isIndicatorMatch ? { indicators } : {}),
           },
         });
-        setRun({ result: results[0].result, isStored: false, events, indicators });
+        setRun({
+          result: results[0].result,
+          expected: props.expected,
+          isStored: false,
+          events,
+          indicators,
+        });
       }
     } catch (error) {
       addError(error, { title: i18n.RUN_ERROR });
@@ -476,6 +493,7 @@ export const RuleTestFlyout = ({
         ruleFields={ruleFields}
         timestampFields={timestampFields}
         checks={checks}
+        removedPositions={removedPositions}
         selectedPosition={
           child?.type === 'event' && child.kind === 'event' ? child.position : undefined
         }
@@ -699,9 +717,9 @@ export const RuleTestFlyout = ({
               rule={rule}
               testName={name}
               result={run?.result ?? null}
+              expected={run?.expected ?? props.expected}
               isStored={run?.isStored ?? true}
               isRunning={isRunning}
-              onRun={onRun}
             />
           ) : (
             renderTestForm()

@@ -19,6 +19,7 @@ import * as i18n from './translations';
 import type { Rule } from '../../../rule_management/logic';
 import { useFindRuleTestsQuery } from '../../../rule_tests/api/use_rule_tests';
 import { isResultStale } from '../../../rule_tests/components/rule_test_status';
+import { FAILED_TESTS_BADGE } from '../../../rule_tests/translations';
 
 export enum RuleDetailTabs {
   overview = 'overview',
@@ -95,7 +96,16 @@ export const useRuleDetailsTabs = ({
           : id !== RuleDetailTabs.alerts && rule == null,
       href: getAppUrl({ path: `/rules/id/${ruleId}/${id}${search}` }),
       isSelected: tabName === id,
-      ...(id === RuleDetailTabs.tests && failedTestsCount > 0 ? { badge: failedTestsCount } : {}),
+      // A bare number next to "Tests" reads as the number of tests, not of failed tests.
+      ...(id === RuleDetailTabs.tests && failedTestsCount > 0
+        ? {
+            badge: {
+              iconType: 'error',
+              color: 'danger',
+              tooltip: FAILED_TESTS_BADGE(failedTestsCount),
+            },
+          }
+        : {}),
       onClick: () => track(METRIC_TYPE.CLICK, `${TELEMETRY_EVENT.TAB_CLICKED}${id}`),
       'data-test-subj': `navigation-${id}`,
     }));

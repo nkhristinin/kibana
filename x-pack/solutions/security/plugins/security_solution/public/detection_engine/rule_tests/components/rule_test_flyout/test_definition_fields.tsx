@@ -15,6 +15,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiSpacer,
   EuiText,
   EuiTextArea,
   EuiToolTip,
@@ -130,6 +131,7 @@ export const TestDefinitionFields = ({
           >
             {i18n.ADD_DESCRIPTION}
           </EuiButtonEmpty>
+          <EuiSpacer size="s" />
         </div>
       )
     )}

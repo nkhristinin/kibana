@@ -10,7 +10,6 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButton,
   EuiButtonEmpty,
   EuiCopy,
   EuiEmptyPrompt,
@@ -18,8 +17,8 @@ import {
   EuiFlexItem,
   EuiLink,
   EuiLoadingSpinner,
-  EuiPanel,
   EuiSpacer,
+  EuiStat,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
@@ -34,6 +33,7 @@ import type {
   RuleTestAlert,
   RuleTestEventCheck,
   RuleTestExceptionMatch,
+  RuleTestExpected,
   RuleTestResult,
 } from '../../../../../common/api/detection_engine/rule_tests';
 import { SecurityPageName } from '../../../../../common/constants';
@@ -52,45 +52,24 @@ const RESULT_CALLOUT: Readonly<Record<RuleTestResult['status'], typeof KbnSucces
   error: KbnWarningCallout,
 };
 
-/** With more checks, the "Why" section shows only the badges of events that need attention. */
-const MAX_CHECK_BADGES = 10;
-
 /** Readable names for the alert fields that the server adds to the result. */
 const ALERT_COLUMN_NAMES: Readonly<Record<string, string>> = {
   'kibana.alert.threshold_result.count': i18n.COLUMN_THRESHOLD_COUNT,
 };
 
-const EventCheckBadge = ({ check }: { check: RuleTestEventCheck }) => {
-  if (check.in_lookback === false && check.in_history_window) {
-    return (
-      <EuiBadge color="hollow" iconType="clock">
-        {i18n.EVENT_CHECK(check.position, i18n.PHASE_HISTORY)}
-      </EuiBadge>
-    );
-  }
-  if (check.in_lookback === false) {
-    return (
-      <EuiBadge color="warning" iconType="clock">
-        {i18n.EVENT_CHECK(check.position, i18n.CHECK_OUTSIDE_LOOKBACK)}
-      </EuiBadge>
-    );
-  }
-  if (check.matches_query === true) {
-    return (
-      <EuiBadge color="success" iconType="check">
-        {i18n.EVENT_CHECK(check.position, i18n.CHECK_MATCHES)}
-      </EuiBadge>
-    );
-  }
-  if (check.matches_query === false) {
-    return (
-      <EuiBadge color="danger" iconType="cross">
-        {i18n.EVENT_CHECK(check.position, i18n.CHECK_NOT_MATCHES)}
-      </EuiBadge>
-    );
-  }
-  return null;
-};
+const needsAttention = (check: RuleTestEventCheck): boolean =>
+  check.matches_query === false || (check.in_lookback === false && check.in_history_window == null);
+
+const EventCheckBadge = ({ check }: { check: RuleTestEventCheck }) =>
+  check.matches_query === false ? (
+    <EuiBadge color="danger" iconType="cross">
+      {i18n.EVENT_CHECK(check.position, i18n.CHECK_NOT_MATCHES)}
+    </EuiBadge>
+  ) : (
+    <EuiBadge color="warning" iconType="clock">
+      {i18n.EVENT_CHECK(check.position, i18n.CHECK_OUTSIDE_LOOKBACK)}
+    </EuiBadge>
+  );
 
 const getExceptionMatchText = ({
   list_type: listType,
@@ -129,23 +108,60 @@ const ExceptionMatch = ({ ruleId, match }: { ruleId: string; match: RuleTestExce
   );
 };
 
+const getExpectedText = ({ outcome, count }: RuleTestExpected): string => {
+  if (outcome === 'no_alert') {
+    return i18n.EXPECT_NO_ALERT;
+  }
+  return count != null ? i18n.EXPECT_EXACT(count) : i18n.EXPECT_ALERT;
+};
+
+/** What the test expects and what the rule created, side by side, in words. */
+const ResultSummary = ({
+  result,
+  expected,
+}: {
+  result: RuleTestResult;
+  expected: RuleTestExpected;
+}) => (
+  <EuiFlexGroup gutterSize="xl" responsive={false} wrap>
+    <EuiFlexItem grow={false}>
+      <EuiStat
+        titleSize="xs"
+        title={getExpectedText(expected)}
+        description={i18n.RESULT_EXPECTED}
+        data-test-subj="ruleTestResultExpected"
+      />
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiStat
+        titleSize="xs"
+        title={i18n.CREATED_ALERTS(result.alerts_count)}
+        titleColor={result.status === 'failed' ? 'danger' : 'default'}
+        description={i18n.RESULT_CREATED}
+        data-test-subj="ruleTestResultCreated"
+      />
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
 interface TestResultProps {
   rule: RuleResponse;
   testName: string;
   result: RuleTestResult | null;
+  /** The expected result that the run checked. */
+  expected: RuleTestExpected;
   /** False when the result comes from a run of changes that are not saved. */
   isStored: boolean;
   isRunning: boolean;
-  onRun: () => void;
 }
 
 export const TestResult = ({
   rule,
   testName,
   result,
+  expected,
   isStored,
   isRunning,
-  onRun,
 }: TestResultProps) => {
   const alertColumns = useMemo<Array<EuiBasicTableColumn<RuleTestAlert>>>(() => {
     const alerts = result?.alerts ?? [];
@@ -155,7 +171,7 @@ export const TestResult = ({
       ...fields.map(
         (field): EuiBasicTableColumn<RuleTestAlert> => ({
           name: ALERT_COLUMN_NAMES[field] ?? field,
-          truncateText: true,
+          truncateText: { lines: 2 },
           render: (alert: RuleTestAlert) => alert.fields?.[field] ?? '',
         })
       ),
@@ -191,6 +207,7 @@ export const TestResult = ({
     );
   }
 
+  // No button here: "Run test" is in the footer, under this text.
   if (!result) {
     return (
       <EuiEmptyPrompt
@@ -198,28 +215,13 @@ export const TestResult = ({
         titleSize="xs"
         title={<h3>{i18n.RESULT_EMPTY_TITLE}</h3>}
         body={<p>{i18n.RESULT_EMPTY_BODY}</p>}
-        actions={
-          <EuiButton iconType="play" onClick={onRun}>
-            {i18n.RUN_TEST}
-          </EuiButton>
-        }
       />
     );
   }
 
   const ResultCallout = RESULT_CALLOUT[result.status];
-  const allChecks = (result.event_checks ?? []).filter(
-    (check) => check.in_lookback === false || check.matches_query != null
-  );
-  // With many events, only the events that need attention get a badge. The sentences count the rest.
-  const checks =
-    allChecks.length > MAX_CHECK_BADGES
-      ? allChecks.filter(
-          (check) =>
-            check.matches_query === false ||
-            (check.in_lookback === false && check.in_history_window == null)
-        )
-      : allChecks;
+  // Only the events that need attention get a badge: the sentences under the badges say the rest.
+  const checks = (result.event_checks ?? []).filter(needsAttention);
   const exceptionMatches = result.exception_matches ?? [];
   // Only the indicators that the rule cannot use need a badge. The sentences name the others.
   const unusableIndicators = (result.indicator_checks ?? []).filter(
@@ -227,12 +229,23 @@ export const TestResult = ({
   );
   return (
     <div data-test-subj="ruleTestResult">
-      <ResultCallout
-        announceOnMount
-        title={STATUS_LABEL[result.status]}
-        text={result.reason}
-        data-test-subj={`ruleTestResult-${result.status}`}
-      />
+      {result.status === 'error' ? (
+        <ResultCallout
+          announceOnMount
+          title={STATUS_LABEL[result.status]}
+          text={result.reason}
+          data-test-subj={`ruleTestResult-${result.status}`}
+        />
+      ) : (
+        // The summary says the same as the reason of the result, in two short values.
+        <ResultCallout
+          announceOnMount
+          title={STATUS_LABEL[result.status]}
+          data-test-subj={`ruleTestResult-${result.status}`}
+        >
+          <ResultSummary result={result} expected={expected} />
+        </ResultCallout>
+      )}
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
         <EuiFlexItem>
@@ -287,6 +300,7 @@ export const TestResult = ({
 
       {((result.explanation?.length ?? 0) > 0 ||
         checks.length > 0 ||
+        unusableIndicators.length > 0 ||
         exceptionMatches.length > 0) && (
         <>
           <EuiSpacer size="l" />
@@ -294,7 +308,7 @@ export const TestResult = ({
             <h4>{i18n.WHY_TITLE}</h4>
           </EuiTitle>
           <EuiSpacer size="s" />
-          {checks.length > 0 && (
+          {(checks.length > 0 || unusableIndicators.length > 0) && (
             <>
               <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
                 {checks.map((check) => (
@@ -330,7 +344,8 @@ export const TestResult = ({
         </>
       )}
 
-      {result.status !== 'error' && (
+      {/* With no alert, the summary at the top already says "No alert". */}
+      {result.status !== 'error' && result.alerts.length > 0 && (
         <>
           <EuiSpacer size="l" />
           <EuiTitle size="xs">
@@ -342,20 +357,12 @@ export const TestResult = ({
               ` ${i18n.ALERTS_SHOWN(result.alerts.length)}`}
           </EuiText>
           <EuiSpacer size="s" />
-          {result.alerts.length > 0 ? (
-            <EuiBasicTable<RuleTestAlert>
-              tableCaption={i18n.RESULT_ALERTS_CAPTION}
-              items={result.alerts}
-              columns={alertColumns}
-              data-test-subj="ruleTestResultAlerts"
-            />
-          ) : (
-            <EuiPanel color="subdued" paddingSize="m" hasShadow={false}>
-              <EuiText size="s" color="subdued" textAlign="center">
-                {i18n.NO_ALERTS}
-              </EuiText>
-            </EuiPanel>
-          )}
+          <EuiBasicTable<RuleTestAlert>
+            tableCaption={i18n.RESULT_ALERTS_CAPTION}
+            items={result.alerts}
+            columns={alertColumns}
+            data-test-subj="ruleTestResultAlerts"
+          />
         </>
       )}
     </div>

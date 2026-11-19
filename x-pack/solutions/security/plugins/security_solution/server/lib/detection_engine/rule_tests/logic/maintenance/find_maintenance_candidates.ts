@@ -30,7 +30,7 @@ import {
   MAX_AI_REVIEWS_PER_RUN,
   MAX_DECISION_CHECKS_PER_RUN,
   MAX_OPEN_PROPOSALS_PER_RULE,
-  MAX_RESULT_AGE_DAYS,
+  MAX_REVIEW_AGE_DAYS,
   MAX_RULES_WITH_TESTS_PER_RUN,
   MAX_RULES_WITHOUT_TESTS_PER_RUN,
 } from './constants';
@@ -120,18 +120,20 @@ const toIso = (time: number) => new Date(time).toISOString();
 /** What the worker knows about a rule with tests before the decisions of its alerts are read. */
 interface RuleState {
   rule: ShortRule;
-  tests: RuleTestsAggregate;
   proposals: RuleProposals | undefined;
-  /** The last check of the rule: a change of a test, a finished review or a proposal. */
-  anchor: number;
+  /** The last finished review of the worker, the order of part 2. Undefined: never reviewed. */
+  lastReviewAt: number | undefined;
+  /** The last check of the rule by the worker: a finished review or a proposal. */
+  anchor: number | undefined;
   aiReasons: string[];
-  runReasons: string[];
+  visitReasons: string[];
 }
 
 /**
- * The anchor is the newest of: the newest `updated_at` of a test, the last finished review of the
- * worker, and the newest proposal of the worker. The store of a result also changes `updated_at`,
- * so a run after a change counts as a check: a person or the worker saw the results.
+ * The memory of the worker is its own review history and its proposals. A run of tests, by a
+ * person or by the worker, does not change them, so the selection does not move when tests run.
+ * The anchor is the newest of: the last finished review and the newest proposal of the worker.
+ * Without an anchor (never checked), the rule gets a visit, not an AI review.
  */
 const getRuleState = ({
   rule,
@@ -149,55 +151,54 @@ const getRuleState = ({
   now: number;
 }): RuleState => {
   const newestProposal = proposals?.newest;
-  const workerAnchor = maxOf(review?.finishedAt, newestProposal?.createdAt);
+  const anchor = maxOf(review?.finishedAt, newestProposal?.createdAt);
   // The revision that the last record of the worker saw.
   const seenRevision =
     review && (!newestProposal || review.finishedAt >= newestProposal.createdAt)
       ? review.revision
       : newestProposal?.revision;
-  const anchor = maxOf(workerAnchor, tests.newestUpdatedAt) ?? 0;
 
   const aiReasons: string[] = [];
-  if (
-    tests.failed > 0 &&
-    (workerAnchor === undefined || (tests.newestFailedRunAt ?? 0) > workerAnchor)
-  ) {
-    aiReasons.push(`${tests.failed} of ${tests.count} tests fail.`);
-  }
-  if (rule.updated_at > anchor && (seenRevision === undefined || seenRevision !== rule.revision)) {
-    aiReasons.push(`The rule changed after the last check. It is now revision ${rule.revision}.`);
-  }
-  if (newestExceptionChange !== undefined && newestExceptionChange > anchor) {
-    aiReasons.push('An exception item of the rule was added or changed after the last check.');
+  if (anchor !== undefined) {
+    // A delete and create of the rule (a prebuilt upgrade can do it) gives a new rule object.
+    if (
+      rule.created_at > anchor ||
+      (rule.updated_at > anchor && (seenRevision === undefined || seenRevision !== rule.revision))
+    ) {
+      aiReasons.push(`The rule changed after the last check. It is now revision ${rule.revision}.`);
+    }
+    if (newestExceptionChange !== undefined && newestExceptionChange > anchor) {
+      aiReasons.push('An exception item of the rule was added or changed after the last check.');
+    }
+    // A run by a person that stored a failed result.
+    if (tests.failed > 0 && (tests.newestFailedRunAt ?? 0) > anchor) {
+      aiReasons.push(
+        tests.failed === 1
+          ? 'A run after the last check stored 1 failed test.'
+          : `A run after the last check stored ${tests.failed} failed tests.`
+      );
+    }
   }
 
-  const runReasons: string[] = [];
-  const notRun = tests.count - tests.withResult;
-  if (notRun > 0) {
-    runReasons.push(notRun === 1 ? '1 test has no result.' : `${notRun} tests have no result.`);
+  const visitReasons: string[] = [];
+  if (review === undefined) {
+    visitReasons.push('The worker has not run the tests of this rule yet.');
+  } else if (review.finishedAt < now - MAX_REVIEW_AGE_DAYS * DAY_MS) {
+    visitReasons.push(`The last check is older than ${MAX_REVIEW_AGE_DAYS} days.`);
   }
-  const resultRevision = [tests.lowestResultRevision, tests.highestResultRevision].find(
-    (revision) => revision !== undefined && revision !== rule.revision
-  );
-  if (resultRevision !== undefined) {
-    runReasons.push(
-      `A result is for revision ${resultRevision}. The rule is revision ${rule.revision}.`
-    );
-  }
-  if (tests.oldestRunAt !== undefined && rule.created_at > tests.oldestRunAt) {
-    runReasons.push(
-      'A result is for an earlier rule object with the same rule_id. The rule was deleted and created again after the run.'
-    );
-  }
-  if (tests.oldestRunAt !== undefined && tests.oldestRunAt < now - MAX_RESULT_AGE_DAYS * DAY_MS) {
-    runReasons.push(`The oldest result is older than ${MAX_RESULT_AGE_DAYS} days.`);
-  }
-  return { rule, tests, proposals, anchor, aiReasons, runReasons };
+  return {
+    rule,
+    proposals,
+    lastReviewAt: review?.finishedAt,
+    anchor,
+    aiReasons,
+    visitReasons,
+  };
 };
 
-/** Tests with no result first, then the oldest result first. */
-const runOrder = ({ tests }: RuleState) =>
-  tests.withResult < tests.count ? 0 : tests.oldestRunAt ?? 0;
+/** Never reviewed rules first (the oldest rule first), then the oldest last review first. */
+const reviewOrder = (a: RuleState, b: RuleState) =>
+  (a.lastReviewAt ?? -1) - (b.lastReviewAt ?? -1) || a.rule.created_at - b.rule.created_at;
 
 const toCandidateRule = ({ id, rule_id: ruleId, name, type, revision }: ShortRule) => ({
   id,
@@ -286,16 +287,19 @@ export const findMaintenanceCandidates = async (
   const rulesWithTests = supportedRules.filter(({ rule_id: id }) => testsByRule.has(id));
 
   // Part 1: rules without tests. A dismissed proposal is the "skip" mark until the revision
-  // changes. A finished review of the same revision found nothing to propose.
+  // changes. A finished review of the same revision found nothing to propose. A record of an
+  // earlier rule object with the same rule_id does not count: its revision can be the same.
   const withoutTests: RuleTestsMaintenanceCandidate[] = canPropose
     ? rulesWithoutTests
         .filter((rule) => {
           const ruleProposals = proposalsByRule.get(rule.rule_id);
+          const dismissedAt = ruleProposals?.dismissedRevisions.get(rule.revision);
+          const review = reviews.finished.get(rule.rule_id);
           return (
             !ruleProposals?.pending.length &&
-            !ruleProposals?.dismissedRevisions.has(rule.revision) &&
+            !(dismissedAt !== undefined && dismissedAt > rule.created_at) &&
             !reviews.active.has(rule.rule_id) &&
-            reviews.finished.get(rule.rule_id)?.revision !== rule.revision
+            !(review?.revision === rule.revision && review.finishedAt > rule.created_at)
           );
         })
         .sort((a, b) => b.updated_at - a.updated_at)
@@ -310,7 +314,7 @@ export const findMaintenanceCandidates = async (
         }))
     : [];
 
-  // Part 2: rules with tests, the oldest result first.
+  // Part 2: rules with tests, the oldest review of the worker first.
   const newestExceptionChanges = await findNewestExceptionChanges(
     savedObjectsClient,
     rulesWithTests.flatMap(({ exceptions_list: lists }) => lists)
@@ -330,45 +334,46 @@ export const findMaintenanceCandidates = async (
         now,
       })
     )
-    .sort((a, b) => runOrder(a) - runOrder(b));
+    .sort(reviewOrder);
 
-  const oldestAnchor = Math.min(...states.map(({ anchor }) => anchor));
-  const newestDecisions = canPropose
-    ? await findNewestDecisions({
-        esClient,
-        spaceId,
-        ruleIds: states.map(({ rule }) => rule.rule_id),
-        after: Number.isFinite(oldestAnchor) && oldestAnchor > 0 ? toIso(oldestAnchor) : undefined,
-      })
-    : new Map<string, number>();
+  const anchoredStates = states.filter(({ anchor }) => anchor !== undefined);
+  const oldestAnchor = Math.min(...anchoredStates.map(({ anchor }) => anchor as number));
+  const newestDecisions =
+    canPropose && anchoredStates.length
+      ? await findNewestDecisions({
+          esClient,
+          spaceId,
+          ruleIds: anchoredStates.map(({ rule }) => rule.rule_id),
+          after: toIso(oldestAnchor),
+        })
+      : new Map<string, number>();
 
   const selected: Array<{
     state: RuleState;
-    action: 'run' | 'review';
+    action: 'visit' | 'review';
     reasons: string[];
     newCases: NewDecisionCase[];
   }> = [];
   let reviewCount = 0;
   let decisionChecks = 0;
-  // A rule with a running review is skipped: the review runs its tests.
-  for (const state of states.filter(({ rule }) => !reviews?.active.has(rule.rule_id))) {
+  // Each selected rule gets a review run, which is the record of the check. Without its own
+  // records the worker cannot know what it checked, so it selects nothing. A rule with a
+  // running review is skipped: that review runs its tests.
+  const eligible = canPropose ? states.filter(({ rule }) => !reviews.active.has(rule.rule_id)) : [];
+  for (const state of eligible) {
     if (selected.length >= MAX_RULES_WITH_TESTS_PER_RUN) {
       break;
     }
     const { rule, proposals, anchor } = state;
-    const canReview =
-      canPropose &&
-      reviewCount < MAX_AI_REVIEWS_PER_RUN &&
-      (proposals?.open ?? 0) < MAX_OPEN_PROPOSALS_PER_RULE;
+    const hasAiPlace =
+      reviewCount < MAX_AI_REVIEWS_PER_RUN && (proposals?.open ?? 0) < MAX_OPEN_PROPOSALS_PER_RULE;
     const aiReasons = [...state.aiReasons];
     let newCases: NewDecisionCase[] = [];
     const newestDecision = newestDecisions.get(rule.rule_id);
-    if (
-      canReview &&
-      newestDecision !== undefined &&
-      newestDecision > anchor &&
-      decisionChecks < MAX_DECISION_CHECKS_PER_RUN
-    ) {
+    const hasNewDecisions =
+      anchor !== undefined && newestDecision !== undefined && newestDecision > anchor;
+    const canCheckDecisions = hasAiPlace && decisionChecks < MAX_DECISION_CHECKS_PER_RUN;
+    if (hasNewDecisions && canCheckDecisions) {
       decisionChecks += 1;
       const fullRule = await getRuleByRuleId({ rulesClient, ruleId: rule.rule_id });
       if (fullRule) {
@@ -377,7 +382,7 @@ export const findMaintenanceCandidates = async (
           esClient,
           spaceId,
           rule: fullRule,
-          after: toIso(anchor),
+          after: toIso(anchor as number),
           testEvents: tests.map(({ events }) => events),
         });
       }
@@ -391,11 +396,13 @@ export const findMaintenanceCandidates = async (
         );
       }
     }
-    if (aiReasons.length && canReview) {
+    // A change waits for an AI place: a visit would be a record of a check and hide the change.
+    const changeWaits = aiReasons.length > 0 || (hasNewDecisions && !canCheckDecisions);
+    if (aiReasons.length && hasAiPlace) {
       reviewCount += 1;
       selected.push({ state, action: 'review', reasons: aiReasons, newCases });
-    } else if (state.runReasons.length) {
-      selected.push({ state, action: 'run', reasons: state.runReasons, newCases: [] });
+    } else if (!changeWaits && state.visitReasons.length) {
+      selected.push({ state, action: 'visit', reasons: state.visitReasons, newCases: [] });
     }
   }
 
@@ -413,9 +420,7 @@ export const findMaintenanceCandidates = async (
     })
   );
 
-  const oldestRunAt = Math.min(
-    ...states.flatMap(({ tests }) => (tests.oldestRunAt !== undefined ? [tests.oldestRunAt] : []))
-  );
+  const allReviewed = states.length > 0 && states.every(({ lastReviewAt }) => lastReviewAt);
   return {
     without_tests: withoutTests,
     with_tests: withTests,
@@ -424,12 +429,12 @@ export const findMaintenanceCandidates = async (
       enabled_rules: rules.length,
       rules_without_tests: rulesWithoutTests.length,
       rules_with_tests: rulesWithTests.length,
-      runs: withTests.filter(({ action }) => action === 'run').length,
+      visits: withTests.filter(({ action }) => action === 'visit').length,
       reviews: withoutTests.length + reviewCount,
       rules_truncated: truncated,
       proposals_read: workerProposals !== undefined,
       reviews_read: reviews !== undefined,
-      ...(Number.isFinite(oldestRunAt) ? { oldest_result_at: toIso(oldestRunAt) } : {}),
+      ...(allReviewed ? { oldest_review_at: toIso(states[0].lastReviewAt as number) } : {}),
     },
   };
 };

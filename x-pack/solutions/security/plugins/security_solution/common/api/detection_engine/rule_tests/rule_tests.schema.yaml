@@ -164,6 +164,9 @@ paths:
                 stream:
                   type: boolean
                   description: Send the results as NDJSON lines while the tests run (`RuleTestRunStreamLine`).
+                store_results:
+                  type: boolean
+                  description: The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.
                 draft:
                   $ref: '#/components/schemas/RuleTestDraft'
                 rule:
@@ -287,12 +290,15 @@ paths:
       operationId: GetRuleTestsMaintenanceCandidates
       summary: Rules for the rule tests maintenance worker
       description: |
-        Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
-        get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
-        (20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
-        fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
-        Rules where nothing changed are not returned. The response also gives the pending proposals of the
-        worker that are stale because their rule changed or was deleted.
+        Selects the enabled rules that the AlertZero rule tests worker checks in one run. The memory of the
+        worker is its own review history and its proposals: the selection does not read stored test results
+        for the order. Rules without tests get a proposal of tests (5 rules or less). Rules with tests are
+        checked with the oldest review of the worker first, never reviewed rules first (20 rules or less, 5 AI
+        reviews or less): an AI review when the rule, its exceptions, the analyst decisions on its alerts or a
+        stored test result changed after the last check of the worker, else a visit when the worker never
+        checked the rule or its last check is older than 30 days. A visit runs the tests and calls AI only
+        when a test fails. Rules where nothing changed are not returned. The response also gives the pending
+        proposals of the worker that are stale because their rule changed or was deleted.
       tags:
         - Rule tests API
       responses:
@@ -916,9 +922,9 @@ components:
           $ref: '#/components/schemas/RuleTestsMaintenanceRule'
         action:
           type: string
-          description: '`run`: run the tests only. `review`: an AI review (it runs the tests first).'
+          description: '`visit`: a review that runs the tests and calls AI only when a test fails. `review`: an AI review (it runs the tests first). Neither stores test results.'
           enum:
-            - run
+            - visit
             - review
         reasons:
           type: array
@@ -962,7 +968,7 @@ components:
         - enabled_rules
         - rules_without_tests
         - rules_with_tests
-        - runs
+        - visits
         - reviews
         - rules_truncated
         - proposals_read
@@ -975,10 +981,11 @@ components:
           description: Enabled rules of supported types with no tests, before the selection.
         rules_with_tests:
           type: integer
-        runs:
+        visits:
           type: integer
         reviews:
           type: integer
+          description: AI reviews, of rules without tests and of rules with tests.
         rules_truncated:
           type: boolean
           description: True when the space has more enabled rules than one read returns. The other rules are not checked.
@@ -988,9 +995,9 @@ components:
         reviews_read:
           type: boolean
           description: False when the reviews of the worker could not be read.
-        oldest_result_at:
+        oldest_review_at:
           type: string
-          description: The oldest result of a test of an enabled rule.
+          description: The oldest last review of the worker among the rules with tests. Not set when a rule with tests was never reviewed.
 
     RuleTestsMaintenanceDraft:
       type: object

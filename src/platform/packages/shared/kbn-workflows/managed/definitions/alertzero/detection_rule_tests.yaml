@@ -1,9 +1,10 @@
 version: "1"
 name: Rule Tests
 description: >
-  Per-space Detection rule tests worker. Dispatches the global rule tests sweep, which runs
-  old tests, proposes tests for rules without tests, and starts one AI review for each rule
-  whose tests fail or whose rule, exceptions or alert decisions changed.
+  Per-space Detection rule tests worker. Dispatches the global rule tests sweep, which checks
+  the tests of the rules in turn, proposes tests for rules without tests, and proposes fixes
+  when a test fails or a rule, its exceptions or its alert decisions change. It only reads:
+  each change waits for an approval.
 enabled: false
 tags:
   - watch
@@ -18,7 +19,7 @@ triggers:
       every: "__WORKER_SCHEDULE_INTERVAL__"
   - type: manual
 outputs:
-  - name: runs_requested
+  - name: visits_requested
     type: number
   - name: reviews_requested
     type: number
@@ -48,7 +49,7 @@ steps:
     type: workflow.output
     status: completed
     with:
-      runs_requested: "${{ steps.run_rule_tests.output.runs_requested | default: 0 }}"
+      visits_requested: "${{ steps.run_rule_tests.output.visits_requested | default: 0 }}"
       reviews_requested: "${{ steps.run_rule_tests.output.reviews_requested | default: 0 }}"
       proposals_expired: "${{ steps.run_rule_tests.output.proposals_expired | default: 0 }}"
       selection_failed: "${{ steps.run_rule_tests.output.selection_failed | default: false }}"

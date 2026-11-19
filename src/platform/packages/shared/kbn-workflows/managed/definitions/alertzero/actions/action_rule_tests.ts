@@ -14,13 +14,15 @@ import {
   ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
 } from '../constants';
 
-/** The actions of the proposals of the rule tests worker. They use the rule tests API. */
+/** The actions of the proposals of the rule tests worker. They run as the approver. */
 export const ALERTZERO_ACTION_SAVE_RULE_TESTS_WORKFLOW_ID =
   'system-alertzero-action-save-rule-tests';
 export const ALERTZERO_ACTION_UPDATE_RULE_TEST_WORKFLOW_ID =
   'system-alertzero-action-update-rule-test';
 export const ALERTZERO_ACTION_DELETE_RULE_TESTS_WORKFLOW_ID =
   'system-alertzero-action-delete-rule-tests';
+export const ALERTZERO_ACTION_REPLACE_RULE_EXCEPTION_WORKFLOW_ID =
+  'system-alertzero-action-replace-rule-exception';
 
 export const ALERTZERO_ACTION_SAVE_RULE_TESTS_WORKFLOW = {
   billable: false,
@@ -52,5 +54,16 @@ export const ALERTZERO_ACTION_DELETE_RULE_TESTS_WORKFLOW = {
   version: 1,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'action_delete_rule_tests.yaml');
+  },
+} as const satisfies ManagedWorkflowDefinition;
+
+export const ALERTZERO_ACTION_REPLACE_RULE_EXCEPTION_WORKFLOW = {
+  billable: false,
+  id: ALERTZERO_ACTION_REPLACE_RULE_EXCEPTION_WORKFLOW_ID,
+  management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 1,
+  get yaml() {
+    return readManagedWorkflowYaml(__dirname, 'action_replace_rule_exception.yaml');
   },
 } as const satisfies ManagedWorkflowDefinition;

@@ -437,11 +437,13 @@ export const RuleTestsMaintenanceCandidate = lazySchema(() =>
   z.object({
     rule: RuleTestsMaintenanceRule,
     /**
-     * `run`: run the tests only. `review`: an AI review (it runs the tests first).
+     * `visit`: a review that runs the tests and calls AI only when a test fails. `review`: an AI review (it runs the tests first). Neither stores test results.
      */
     action: z
-      .enum(['run', 'review'])
-      .describe('`run`: run the tests only. `review`: an AI review (it runs the tests first).'),
+      .enum(['visit', 'review'])
+      .describe(
+        '`visit`: a review that runs the tests and calls AI only when a test fails. `review`: an AI review (it runs the tests first). Neither stores test results.'
+      ),
     /**
      * Why the rule is selected, one sentence each.
      */
@@ -490,8 +492,14 @@ export const RuleTestsMaintenanceStats = lazySchema(() =>
       .int()
       .describe('Enabled rules of supported types with no tests, before the selection.'),
     rules_with_tests: z.number().int(),
-    runs: z.number().int(),
-    reviews: z.number().int(),
+    visits: z.number().int(),
+    /**
+     * AI reviews, of rules without tests and of rules with tests.
+     */
+    reviews: z
+      .number()
+      .int()
+      .describe('AI reviews, of rules without tests and of rules with tests.'),
     /**
      * True when the space has more enabled rules than one read returns. The other rules are not checked.
      */
@@ -513,12 +521,14 @@ export const RuleTestsMaintenanceStats = lazySchema(() =>
      */
     reviews_read: z.boolean().describe('False when the reviews of the worker could not be read.'),
     /**
-     * The oldest result of a test of an enabled rule.
+     * The oldest last review of the worker among the rules with tests. Not set when a rule with tests was never reviewed.
      */
-    oldest_result_at: z
+    oldest_review_at: z
       .string()
       .optional()
-      .describe('The oldest result of a test of an enabled rule.'),
+      .describe(
+        'The oldest last review of the worker among the rules with tests. Not set when a rule with tests was never reviewed.'
+      ),
   })
 );
 export type RuleTestsMaintenanceStats = z.infer<typeof RuleTestsMaintenanceStats>;
@@ -779,6 +789,15 @@ export const RunRuleTestsRequestBody = lazySchema(() =>
       .boolean()
       .optional()
       .describe('Send the results as NDJSON lines while the tests run (`RuleTestRunStreamLine`).'),
+    /**
+     * The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.
+     */
+    store_results: z
+      .boolean()
+      .optional()
+      .describe(
+        'The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.'
+      ),
     draft: RuleTestDraft.optional(),
     /**
      * A changed rule that is not saved, as the rule edit form has it. The tests run on it. The results are not stored.

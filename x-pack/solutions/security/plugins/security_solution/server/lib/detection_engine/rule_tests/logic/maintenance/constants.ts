@@ -11,8 +11,11 @@ export const MAX_RULES_WITHOUT_TESTS_PER_RUN = 5;
 export const MAX_RULES_WITH_TESTS_PER_RUN = 20;
 /** AI reviews of rules with tests in one run of the worker. */
 export const MAX_AI_REVIEWS_PER_RUN = 5;
-/** A result older than this runs again, because the source index mapping can change. */
-export const MAX_RESULT_AGE_DAYS = 30;
+/**
+ * A rule whose last review by the worker is older than this gets a visit (a run of its tests),
+ * because the source index mapping can change.
+ */
+export const MAX_REVIEW_AGE_DAYS = 30;
 /** A rule with this number of open proposals of the worker gets no AI review. */
 export const MAX_OPEN_PROPOSALS_PER_RULE = 3;
 /** Alerts that analysts closed with these reasons can show a new case. */

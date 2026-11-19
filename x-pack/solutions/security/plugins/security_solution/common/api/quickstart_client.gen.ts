@@ -2435,12 +2435,15 @@ For an indicator match alert, also returns the matched indicator documents.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Selects the enabled rules that the AlertZero rule tests worker checks in one run. Rules without tests
-get a proposal of tests (5 rules or less). Rules with tests are checked with the oldest result first
-(20 rules or less, 5 AI reviews or less): a run when the results are old, an AI review when a test
-fails or the rule, its exceptions or the analyst decisions on its alerts changed after the last check.
-Rules where nothing changed are not returned. The response also gives the pending proposals of the
-worker that are stale because their rule changed or was deleted.
+    * Selects the enabled rules that the AlertZero rule tests worker checks in one run. The memory of the
+worker is its own review history and its proposals: the selection does not read stored test results
+for the order. Rules without tests get a proposal of tests (5 rules or less). Rules with tests are
+checked with the oldest review of the worker first, never reviewed rules first (20 rules or less, 5 AI
+reviews or less): an AI review when the rule, its exceptions, the analyst decisions on its alerts or a
+stored test result changed after the last check of the worker, else a visit when the worker never
+checked the rule or its last check is older than 30 days. A visit runs the tests and calls AI only
+when a test fails. Rules where nothing changed are not returned. The response also gives the pending
+proposals of the worker that are stale because their rule changed or was deleted.
 
     */
   async getRuleTestsMaintenanceCandidates() {
