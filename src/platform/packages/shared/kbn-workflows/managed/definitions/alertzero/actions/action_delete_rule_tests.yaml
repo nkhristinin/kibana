@@ -22,7 +22,7 @@ triggers:
       properties:
         actionInput:
           type: object
-          description: The tests to delete, from the rule tests worker.
+          description: The tests to delete, from the rule maintenance worker.
           properties:
             rule_tests_kind:
               type: string

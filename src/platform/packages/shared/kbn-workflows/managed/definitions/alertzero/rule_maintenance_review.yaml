@@ -1,19 +1,20 @@
 version: "1"
-name: Detection Rule Tests Review
+name: Detection Rule Maintenance Review
 # The candidate route reads the revision that the last review checked from this name, so the
 # name must end with "(revision <n>)".
 run-name: "Rule tests: {{ inputs.rule_name }} (revision {{ inputs.rule_revision }})"
 description: >
-  Checks the tests of one detection rule and proposes new tests, a change of a test, a removal
-  of tests, or a fix of an exception with proof. Launched per rule by the rule tests sweep. It
-  only reads: the tests run without storing results, and each change waits for an approval and
-  runs as the approver. A visit runs the tests and calls AI only when a test fails. When the
-  review finds nothing to do, it creates no proposal: the finished review is the record that
-  the rule was checked.
+  The review of one detection rule by the Rule maintenance worker. Its first job is the rule
+  tests: it checks the tests of the rule and proposes new tests, a change of a test, a removal
+  of tests, or a fix of an exception with proof. Launched per rule by the rule maintenance
+  sweep. It only reads: the tests run without storing results, and each change waits for an
+  approval and runs as the approver. A visit runs the tests and calls AI only when a test
+  fails. When the review finds nothing to do, it creates no proposal: the finished review is
+  the record that the rule was checked.
 enabled: true
 tags:
   - security
-  - detection-rule-tests
+  - detection-rule-maintenance
 settings:
   # This run parks in WAITING_FOR_CHILD while the proposal gate holds the decision (72h by
   # default), so it must stay above that, with margin, like the rule tuning review.
@@ -21,7 +22,7 @@ settings:
   # Keyed per rule so a later sweep cannot start a second review of a rule whose review still
   # runs or waits for a decision. The candidate route reads the `rule_id` from this key.
   concurrency:
-    key: "rule-tests-review-{{ inputs.rule_id }}"
+    key: "rule-maintenance-review-{{ inputs.rule_id }}"
     strategy: drop
     max: 1
 triggers:
@@ -110,7 +111,7 @@ outputs:
     type: boolean
 consts:
   # Service accounts have no display name, so the chat would show the raw account id.
-  author_name: "Rule Tests worker"
+  author_name: "Rule maintenance worker"
   no_items: []
 steps:
   - name: fetch_rule
@@ -174,7 +175,7 @@ steps:
     # Keep in sync with ALERTZERO_BALANCED_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
     connector-id-by-feature: alertzero_balanced
     # plugin-id: per-Worker cost attribution; aggregate-by: ALERTZERO_INFERENCE_PARENT_FEATURE_ID.
-    plugin-id: alertzero_rule_tests_review
+    plugin-id: alertzero_rule_maintenance_review
     aggregate-by: alertzero_parent
     timeout: "10m"
     create-conversation: true
@@ -187,7 +188,7 @@ steps:
         skill_ids:
           - rule-tests
       message: |-
-        Use the [/rule-tests](skill://rule-tests) skill. You are the AlertZero rule tests
+        Use the [/rule-tests](skill://rule-tests) skill. You are the AlertZero rule maintenance
         worker: you check the tests of one detection rule without a user. Nobody answers
         questions, so do not ask and do not wait for a confirmation. Do not call
         security.update_rule_test: you only propose changes, and a person approves them later.

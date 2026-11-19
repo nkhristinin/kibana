@@ -30,7 +30,10 @@ import {
   ALERT_GROUP_INDEX,
   ALERT_THRESHOLD_RESULT,
 } from '../../../../../common/field_maps/field_names';
-import { MAX_RULE_TEST_RESULT_ALERTS } from '../../../../../common/detection_engine/rule_tests/constants';
+import {
+  MAX_RULE_TEST_RESULT_ALERTS,
+  MAX_RULE_TESTS_PER_RULE,
+} from '../../../../../common/detection_engine/rule_tests/constants';
 import {
   DAY_MS,
   DEFAULT_INDICATOR_DAYS_BEFORE_RUN,
@@ -320,8 +323,8 @@ export const buildErrorResult = (
   ...(username ? { executed_by: username } : {}),
 });
 
-/** Up to this many tests share one temporary index. */
-const MAX_TESTS_PER_INDEX = 20;
+/** All tests of a rule can share one temporary index. */
+const MAX_TESTS_PER_INDEX = MAX_RULE_TESTS_PER_RULE;
 
 /** A test of a run, with its documents and mappings, before the temporary indices exist. */
 interface PreparedTest {
@@ -441,7 +444,7 @@ interface TestIndexGroup {
   indicatorMappings: MappingTypeMapping;
 }
 
-/** Puts up to 20 tests in each group. A test with a field type conflict is not grouped. */
+/** Puts up to 100 tests in each group. A test with a field type conflict is not grouped. */
 const groupTests = (
   tests: PreparedTest[]
 ): { groups: TestIndexGroup[]; ungrouped: PreparedTest[] } => {
@@ -513,7 +516,7 @@ const createOwnIndices = async (
 
 /**
  * Creates the temporary indices of a run: one event index (and one indicator index for
- * indicator match rules) for each group of up to 20 tests, with one filtered alias for each
+ * indicator match rules) for each group of up to 100 tests, with one filtered alias for each
  * test. A test with a field type conflict, or with documents that the shared index does not
  * accept, gets its own index, as a run of one test. Adds the names to `created` at once, so the
  * caller deletes them after an error too.
@@ -706,8 +709,8 @@ export interface RuleTestsRunListener {
 
 /**
  * Runs the rule one time for each test, on the events of the test, and compares the number of
- * alerts with the expected result. The tests of a run share temporary indices (one for each 20
- * tests), and each test reads its own filtered alias. Real data and real alerts do not change.
+ * alerts with the expected result. The tests of a run share one temporary index (100 tests or
+ * less), and each test reads its own filtered alias. Real data and real alerts do not change.
  * The results have the order of the tests.
  */
 export const runRuleTests = async (

@@ -123,21 +123,34 @@ import type {
 import type {
   BuildRuleTestsMaintenanceProposalRequestBodyInput,
   BuildRuleTestsMaintenanceProposalResponse,
+  BulkCreateRuleTestsRequestBodyInput,
+  BulkCreateRuleTestsResponse,
+  BulkDeleteRuleTestsRequestBodyInput,
+  BulkDeleteRuleTestsResponse,
+  CancelBulkRuleTestsRequestBodyInput,
+  CancelBulkRuleTestsResponse,
   CreateRuleTestRequestBodyInput,
   CreateRuleTestResponse,
   DeleteRuleTestRequestParamsInput,
   FindRuleTestsRequestQueryInput,
   FindRuleTestsResponse,
+  GetBulkRuleTestsStatusResponse,
   GetFailedRuleTestsByRuleResponse,
   GetRuleTestRequestParamsInput,
   GetRuleTestResponse,
   GetRuleTestAlertEventsRequestQueryInput,
   GetRuleTestAlertEventsResponse,
   GetRuleTestsMaintenanceCandidatesResponse,
+  RunBulkRuleTestsBatchRequestBodyInput,
+  RunBulkRuleTestsBatchResponse,
   RunRuleTestsRequestBodyInput,
   RunRuleTestsResponse,
   SaveRuleTestResultsRequestBodyInput,
   SaveRuleTestResultsResponse,
+  SelectBulkRuleTestsRulesRequestBodyInput,
+  SelectBulkRuleTestsRulesResponse,
+  StartBulkRuleTestsRequestBodyInput,
+  StartBulkRuleTestsResponse,
   UpdateRuleTestRequestParamsInput,
   UpdateRuleTestRequestBodyInput,
   UpdateRuleTestResponse,
@@ -701,6 +714,44 @@ proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * When you click "Save N selected tests" in the drafts card of the chat, the page creates the tests in one
+request. It checks that the rule exists (404) and the limit of 100 tests for each rule (400). The tests are
+written with one bulk request, so the request waits for one refresh of the index only.
+
+    */
+  async bulkCreateRuleTests(props: BulkCreateRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API BulkCreateRuleTests`);
+    return this.kbnClient
+      .request<BulkCreateRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk_create',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Deletes the tests with the given `ids`, or all tests of the rule with the given `rule_id`. Give one of
+the two. The tests are deleted with one bulk request, so the request waits for one refresh of the index
+only. The rule does not have to exist: this also deletes the tests of a deleted rule.
+
+    */
+  async bulkDeleteRuleTests(props: BulkDeleteRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API BulkDeleteRuleTests`);
+    return this.kbnClient
+      .request<BulkDeleteRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk_delete',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * **Deprecated in 9.4.0.** Use the Entity Store APIs to bulk assign asset criticality.
 
 Bulk upsert up to 1000 asset criticality records.
@@ -731,6 +782,24 @@ If asset criticality records already exist for the specified entities, those rec
         path: '/api/endpoint/action/cancel',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * When you click "Cancel" in the callout of a running bulk run, the page calls it. The workflow stops, and the
+batch request that runs stops before its next test. Results that are stored stay.
+
+    */
+  async cancelBulkRuleTests(props: CancelBulkRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API CancelBulkRuleTests`);
+    return this.kbnClient
+      .request<CancelBulkRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk/cancel',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
         body: props.body,
@@ -1951,6 +2020,23 @@ finishes and then call this operation once.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * The rules page calls it to show a callout while a bulk run runs and after it ends. It reads the execution
+of the bulk workflow and the outputs of its steps. `run` is null when the space has no bulk run.
+
+    */
+  async getBulkRuleTestsStatus() {
+    this.log.info(`${new Date().toISOString()} Calling API GetBulkRuleTestsStatus`);
+    return this.kbnClient
+      .request<GetBulkRuleTestsStatusResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk/status',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Retrieves the dashboard migration document stored in the system given the dashboard migration id
    */
   async getDashboardMigration(props: GetDashboardMigrationProps) {
@@ -2435,7 +2521,7 @@ For an indicator match alert, also returns the matched indicator documents.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Selects the enabled rules that the AlertZero rule tests worker checks in one run. The memory of the
+    * Selects the enabled rules that the AlertZero rule maintenance worker checks in one run. The memory of the
 worker is its own review history and its proposals: the selection does not read stored test results
 for the order. Rules without tests get a proposal of tests (5 rules or less). Rules with tests are
 checked with the oldest review of the worker first, never reviewed rules first (20 rules or less, 5 AI
@@ -3355,6 +3441,26 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+    * Each iteration of the bulk workflow calls it with up to 100 rules. It runs all tests of each rule, one rule
+after another, and stores the results. A rule whose tests all have results newer than `since` and for the
+current revision of the rule does not run again, so a batch that the workflow retries does not repeat the
+finished rules. The counts of a skipped rule come from its stored results.
+
+    */
+  async runBulkRuleTestsBatch(props: RunBulkRuleTestsBatchProps) {
+    this.log.info(`${new Date().toISOString()} Calling API RunBulkRuleTestsBatch`);
+    return this.kbnClient
+      .request<RunBulkRuleTestsBatchResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk/run',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
   async runEntityAnalyticsMigrations() {
     this.log.info(`${new Date().toISOString()} Calling API RunEntityAnalyticsMigrations`);
     return this.kbnClient
@@ -3371,9 +3477,9 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
     * Runs the rule once on the events of each test, in a temporary index, and compares the alert count
 with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
 (the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
-Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+Without `test_ids` and `draft`, all tests of the rule (100 or less) run. A test that cannot
 run gets the status `error` with the reason; the other tests still run.
-The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+The tests of a run share one temporary index. A test with a field type conflict gets its own index. With `stream: true`, the
 response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
 when each test ends, and at the end.
 
@@ -3517,6 +3623,25 @@ Search Indices for Privileges Monitoring import.
     return this.kbnClient
       .request<SearchUnifiedAlertsResponse>({
         path: '/internal/detection_engine/unified_alerts/search',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Turns a rules table filter or a list of rule IDs into the `rule_id` values of the rules that have tests and
+a rule type that tests support. The first step of the bulk workflow calls it, and the confirmation of the
+"Run tests" bulk action calls it to show how many rules run. At most 10,000 rules.
+
+    */
+  async selectBulkRuleTestsRules(props: SelectBulkRuleTestsRulesProps) {
+    this.log.info(`${new Date().toISOString()} Calling API SelectBulkRuleTestsRules`);
+    return this.kbnClient
+      .request<SelectBulkRuleTestsRulesResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk/select',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
@@ -3677,6 +3802,26 @@ Optionally cascade the change to related detection alerts via `kibana.alert.atta
     return this.kbnClient
       .request<SetUnifiedAlertsWorkflowStatusResponse>({
         path: '/internal/detection_engine/unified_alerts/workflow_status',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * When you select rules in the rules table, or use the current filter, and click "Run tests", the page calls
+this route. It starts the managed workflow that runs the tests of these rules, 50 rules per request, and
+stores the results on each test. One bulk run at a time runs in a space: when a run already runs, the
+route returns that run and does not start a second one.
+
+    */
+  async startBulkRuleTests(props: StartBulkRuleTestsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API StartBulkRuleTests`);
+    return this.kbnClient
+      .request<StartBulkRuleTestsResponse>({
+        path: '/internal/detection_engine/rule_tests/_bulk',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
@@ -4165,11 +4310,20 @@ export interface AssignWatchlistEntitiesProps {
 export interface BuildRuleTestsMaintenanceProposalProps {
   body: BuildRuleTestsMaintenanceProposalRequestBodyInput;
 }
+export interface BulkCreateRuleTestsProps {
+  body: BulkCreateRuleTestsRequestBodyInput;
+}
+export interface BulkDeleteRuleTestsProps {
+  body: BulkDeleteRuleTestsRequestBodyInput;
+}
 export interface BulkUpsertAssetCriticalityRecordsProps {
   body: BulkUpsertAssetCriticalityRecordsRequestBodyInput;
 }
 export interface CancelActionProps {
   body: CancelActionRequestBodyInput;
+}
+export interface CancelBulkRuleTestsProps {
+  body: CancelBulkRuleTestsRequestBodyInput;
 }
 export interface CleanDraftTimelinesProps {
   body: CleanDraftTimelinesRequestBodyInput;
@@ -4546,6 +4700,9 @@ export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
 }
+export interface RunBulkRuleTestsBatchProps {
+  body: RunBulkRuleTestsBatchRequestBodyInput;
+}
 export interface RunRuleTestsProps {
   body: RunRuleTestsRequestBodyInput;
 }
@@ -4569,6 +4726,9 @@ export interface SearchRulesProps {
 }
 export interface SearchUnifiedAlertsProps {
   body: SearchUnifiedAlertsRequestBodyInput;
+}
+export interface SelectBulkRuleTestsRulesProps {
+  body: SelectBulkRuleTestsRulesRequestBodyInput;
 }
 export interface SetAlertAssigneesProps {
   body: SetAlertAssigneesRequestBodyInput;
@@ -4596,6 +4756,9 @@ export interface SetUnifiedAlertsTagsProps {
 }
 export interface SetUnifiedAlertsWorkflowStatusProps {
   body: SetUnifiedAlertsWorkflowStatusRequestBodyInput;
+}
+export interface StartBulkRuleTestsProps {
+  body: StartBulkRuleTestsRequestBodyInput;
 }
 export interface StartDashboardsMigrationProps {
   params: StartDashboardsMigrationRequestParamsInput;

@@ -24,7 +24,7 @@ import { MAX_RULE_TEST_REQUEST_BYTES } from './validate_rule_test_events';
 
 const MAX_ROUTE_CONCURRENCY = 10;
 
-/** Builds the proposal of an AI review of the rule tests worker. It runs drafts, so it has the privileges of a run. */
+/** Builds the proposal of an AI review of the rule maintenance worker. It runs drafts, so it has the privileges of a run. */
 export const buildMaintenanceProposalRoute = (
   router: SecuritySolutionPluginRouter,
   previewDeps: RunRulePreviewDeps

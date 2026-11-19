@@ -109,7 +109,7 @@ export interface RunRuleTestsListener {
 }
 
 /**
- * Runs tests of a rule: saved tests (by ID, or the first 20 of the rule), or one draft. With a
+ * Runs tests of a rule: saved tests (by ID, or all tests of the rule), or one draft. With a
  * changed rule or exception items that are not saved, or with `store_results: false`, the results
  * are not stored. The listener gets the start and the result of each test, for a streamed response.
  */

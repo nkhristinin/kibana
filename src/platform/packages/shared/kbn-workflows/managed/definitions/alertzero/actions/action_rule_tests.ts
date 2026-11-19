@@ -14,7 +14,7 @@ import {
   ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
 } from '../constants';
 
-/** The actions of the proposals of the rule tests worker. They run as the approver. */
+/** The actions of the proposals of the rule maintenance worker. They run as the approver. */
 export const ALERTZERO_ACTION_SAVE_RULE_TESTS_WORKFLOW_ID =
   'system-alertzero-action-save-rule-tests';
 export const ALERTZERO_ACTION_UPDATE_RULE_TEST_WORKFLOW_ID =
@@ -29,7 +29,7 @@ export const ALERTZERO_ACTION_SAVE_RULE_TESTS_WORKFLOW = {
   id: ALERTZERO_ACTION_SAVE_RULE_TESTS_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'action_save_rule_tests.yaml');
   },
@@ -40,7 +40,7 @@ export const ALERTZERO_ACTION_UPDATE_RULE_TEST_WORKFLOW = {
   id: ALERTZERO_ACTION_UPDATE_RULE_TEST_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'action_update_rule_test.yaml');
   },
@@ -51,7 +51,7 @@ export const ALERTZERO_ACTION_DELETE_RULE_TESTS_WORKFLOW = {
   id: ALERTZERO_ACTION_DELETE_RULE_TESTS_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'action_delete_rule_tests.yaml');
   },
@@ -62,7 +62,7 @@ export const ALERTZERO_ACTION_REPLACE_RULE_EXCEPTION_WORKFLOW = {
   id: ALERTZERO_ACTION_REPLACE_RULE_EXCEPTION_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'action_replace_rule_exception.yaml');
   },

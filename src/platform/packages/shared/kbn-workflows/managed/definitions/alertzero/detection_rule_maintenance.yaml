@@ -1,10 +1,10 @@
 version: "1"
-name: Rule Tests
+name: Rule maintenance
 description: >
-  Per-space Detection rule tests worker. Dispatches the global rule tests sweep, which checks
-  the tests of the rules in turn, proposes tests for rules without tests, and proposes fixes
-  when a test fails or a rule, its exceptions or its alert decisions change. It only reads:
-  each change waits for an approval.
+  Per-space Detection rule maintenance worker. Dispatches the global rule maintenance sweep.
+  Its first job is the rule tests: the sweep checks the tests of the rules in turn, proposes
+  tests for rules without tests, and proposes fixes when a test fails or a rule, its exceptions
+  or its alert decisions change. It only reads: each change waits for an approval.
 enabled: false
 tags:
   - watch
@@ -38,7 +38,7 @@ steps:
   - name: run_rule_tests
     type: workflow.execute
     with:
-      workflow-id: system-security-rule-tests-worker
+      workflow-id: system-security-rule-maintenance-worker
       run-as-mode: inherit
       inputs:
         autonomy_level: "{{ consts.worker_settings.autonomy }}"

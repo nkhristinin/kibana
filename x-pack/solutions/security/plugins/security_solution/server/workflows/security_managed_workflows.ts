@@ -8,6 +8,7 @@
 import type { CoreStart, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import { installSecurityAlertAnalysisWorkflow } from './alert_analysis_workflow/install';
+import { installBulkRuleTestsWorkflow } from '../lib/detection_engine/rule_tests/logic/bulk/bulk_rule_tests_workflow';
 import { syncEndpointConfigurationTroubleshootingWorkflows } from './endpoint_configuration_troubleshooting_workflows/install';
 import {
   initSecurityManagedWorkflowsClient,
@@ -22,7 +23,7 @@ import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 
 /**
  * Single plugin-start entry for securitySolution managed workflows: install alert
- * analysis (always), install or uninstall threat-intel workflows when AlertZero
+ * analysis and bulk rule tests (always), install or uninstall threat-intel workflows when AlertZero
  * is on/off, then call `ready()` exactly once. Replaces the two prior
  * AndMarkReady helpers that each called `ready()` and raced each other.
  */
@@ -67,6 +68,12 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
     await installSecurityAlertAnalysisWorkflow({ managedWorkflowsClient });
   } catch (error) {
     logger.warn('Failed to install the alert analysis workflow', { error });
+  }
+
+  try {
+    await installBulkRuleTestsWorkflow(managedWorkflowsClient);
+  } catch (error) {
+    logger.warn('Failed to install the bulk rule tests workflow', { error });
   }
 
   try {

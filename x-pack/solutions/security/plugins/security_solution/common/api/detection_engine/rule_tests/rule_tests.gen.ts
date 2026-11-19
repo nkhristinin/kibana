@@ -17,6 +17,7 @@
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 import { RuleCreateProps } from '../model/rule_schema/rule_schemas.gen';
+import { GapFillStatus } from '../model/rule_schema/common_attributes.gen';
 
 /**
  * The saved object ID of the rule test.
@@ -29,6 +30,22 @@ export type RuleTestId = z.infer<typeof RuleTestId>;
  */
 export const RuleTestRuleId = lazySchema(() => z.string().min(1).max(512));
 export type RuleTestRuleId = z.infer<typeof RuleTestRuleId>;
+
+/**
+ * The result of a bulk write for one test. `error` is set when the write failed.
+ */
+export const RuleTestBulkWriteResult = lazySchema(() =>
+  z.object({
+    id: RuleTestId,
+    error: z
+      .object({
+        status_code: z.number().int(),
+        message: z.string(),
+      })
+      .optional(),
+  })
+);
+export type RuleTestBulkWriteResult = z.infer<typeof RuleTestBulkWriteResult>;
 
 export const RuleTestName = lazySchema(() => z.string().min(1).max(256));
 export type RuleTestName = z.infer<typeof RuleTestName>;
@@ -661,6 +678,127 @@ export const RuleTestsMaintenanceProposal = lazySchema(() =>
 );
 export type RuleTestsMaintenanceProposal = z.infer<typeof RuleTestsMaintenanceProposal>;
 
+/**
+ * The rules of a bulk run, as the rules table selects them. Send `query` (the KQL of the table filter, with the optional gap filter of the table) or `ids`.
+ */
+export const RuleTestsBulkRuleFilter = lazySchema(() =>
+  z.object({
+    /**
+     * The KQL filter of the rules table. An empty string is all rules.
+     */
+    query: z
+      .string()
+      .max(20000)
+      .optional()
+      .describe('The KQL filter of the rules table. An empty string is all rules.'),
+    /**
+     * The saved object IDs of the selected rules.
+     */
+    ids: z
+      .array(z.string().min(1).max(256))
+      .min(1)
+      .max(1000)
+      .optional()
+      .describe('The saved object IDs of the selected rules.'),
+    gaps_range_start: z.string().max(64).optional(),
+    gaps_range_end: z.string().max(64).optional(),
+    gap_fill_statuses: z.array(GapFillStatus).max(10).optional(),
+    gap_auto_fill_scheduler_id: z.string().max(256).optional(),
+  })
+);
+export type RuleTestsBulkRuleFilter = z.infer<typeof RuleTestsBulkRuleFilter>;
+
+export const RuleTestsBulkCounts = lazySchema(() =>
+  z.object({
+    /**
+     * The rules whose tests ran or already had results of this bulk run.
+     */
+    rules: z
+      .number()
+      .int()
+      .describe('The rules whose tests ran or already had results of this bulk run.'),
+    tests: z.number().int(),
+    passed: z.number().int(),
+    failed: z.number().int(),
+    /**
+     * Tests that could not run (status `error`).
+     */
+    errors: z.number().int().describe('Tests that could not run (status `error`).'),
+  })
+);
+export type RuleTestsBulkCounts = z.infer<typeof RuleTestsBulkCounts>;
+
+export const RuleTestsBulkRuleResult = lazySchema(() =>
+  z.object({
+    rule_id: RuleTestRuleId,
+    /**
+     * `already_ran`: the tests had results of this bulk run, so they did not run again. `not_found`: the rule was deleted. `error`: the run of the rule failed.
+     */
+    status: z
+      .enum(['ran', 'already_ran', 'not_found', 'error'])
+      .describe(
+        '`already_ran`: the tests had results of this bulk run, so they did not run again. `not_found`: the rule was deleted. `error`: the run of the rule failed.'
+      ),
+    tests: z.number().int(),
+    passed: z.number().int(),
+    failed: z.number().int(),
+    errors: z.number().int(),
+    message: z.string().optional(),
+  })
+);
+export type RuleTestsBulkRuleResult = z.infer<typeof RuleTestsBulkRuleResult>;
+
+export const RuleTestsBulkRun = lazySchema(() =>
+  z.object({
+    execution_id: z.string(),
+    status: z.enum(['running', 'completed', 'failed', 'cancelled']),
+    started_at: isoDateTime(),
+    finished_at: isoDateTime().optional(),
+    /**
+     * The user who started the run.
+     */
+    started_by: z.string().optional().describe('The user who started the run.'),
+    /**
+     * The rules with tests that the run selected. 0 until the selection ends.
+     */
+    rules_total: z
+      .number()
+      .int()
+      .describe('The rules with tests that the run selected. 0 until the selection ends.'),
+    /**
+     * The rules of the filter without tests, or with a rule type that tests do not support.
+     */
+    rules_skipped: z
+      .number()
+      .int()
+      .describe(
+        'The rules of the filter without tests, or with a rule type that tests do not support.'
+      ),
+    /**
+     * The rules of the batches that ended.
+     */
+    rules_done: z.number().int().describe('The rules of the batches that ended.'),
+    /**
+     * The rules of the batches that failed after all retries, or the rules that were deleted or failed to run.
+     */
+    rules_not_run: z
+      .number()
+      .int()
+      .describe(
+        'The rules of the batches that failed after all retries, or the rules that were deleted or failed to run.'
+      ),
+    tests: z.number().int(),
+    passed: z.number().int(),
+    failed: z.number().int(),
+    errors: z.number().int(),
+    /**
+     * Why the run failed.
+     */
+    error: z.string().optional().describe('Why the run failed.'),
+  })
+);
+export type RuleTestsBulkRun = z.infer<typeof RuleTestsBulkRun>;
+
 export const BuildRuleTestsMaintenanceProposalRequestBody = lazySchema(
   () => RuleTestsMaintenanceReview
 );
@@ -683,6 +821,70 @@ export const BuildRuleTestsMaintenanceProposalResponse = lazySchema(() =>
 export type BuildRuleTestsMaintenanceProposalResponse = z.infer<
   typeof BuildRuleTestsMaintenanceProposalResponse
 >;
+
+export const BulkCreateRuleTestsRequestBody = lazySchema(() =>
+  z.object({
+    rule_id: RuleTestRuleId,
+    tests: z.array(RuleTestUpdateProps).min(1).max(100),
+  })
+);
+export type BulkCreateRuleTestsRequestBody = z.infer<typeof BulkCreateRuleTestsRequestBody>;
+export type BulkCreateRuleTestsRequestBodyInput = z.input<typeof BulkCreateRuleTestsRequestBody>;
+
+export const BulkCreateRuleTestsResponse = lazySchema(() =>
+  z.object({
+    /**
+     * One result for each test, in the order of the request.
+     */
+    results: z
+      .array(RuleTestBulkWriteResult)
+      .describe('One result for each test, in the order of the request.'),
+  })
+);
+export type BulkCreateRuleTestsResponse = z.infer<typeof BulkCreateRuleTestsResponse>;
+
+export const BulkDeleteRuleTestsRequestBody = lazySchema(() =>
+  z.object({
+    ids: z.array(RuleTestId).min(1).max(1000).optional(),
+    rule_id: RuleTestRuleId.optional(),
+  })
+);
+export type BulkDeleteRuleTestsRequestBody = z.infer<typeof BulkDeleteRuleTestsRequestBody>;
+export type BulkDeleteRuleTestsRequestBodyInput = z.input<typeof BulkDeleteRuleTestsRequestBody>;
+
+export const BulkDeleteRuleTestsResponse = lazySchema(() =>
+  z.object({
+    /**
+     * The number of deleted tests.
+     */
+    deleted: z.number().int().describe('The number of deleted tests.'),
+    /**
+     * The tests that were not deleted, for example because they do not exist.
+     */
+    errors: z
+      .array(RuleTestBulkWriteResult)
+      .describe('The tests that were not deleted, for example because they do not exist.'),
+  })
+);
+export type BulkDeleteRuleTestsResponse = z.infer<typeof BulkDeleteRuleTestsResponse>;
+
+export const CancelBulkRuleTestsRequestBody = lazySchema(() =>
+  z.object({
+    execution_id: z.string().min(1).max(256),
+  })
+);
+export type CancelBulkRuleTestsRequestBody = z.infer<typeof CancelBulkRuleTestsRequestBody>;
+export type CancelBulkRuleTestsRequestBodyInput = z.input<typeof CancelBulkRuleTestsRequestBody>;
+
+export const CancelBulkRuleTestsResponse = lazySchema(() =>
+  z.object({
+    /**
+     * False when the run already ended.
+     */
+    cancelled: z.boolean().describe('False when the run already ended.'),
+  })
+);
+export type CancelBulkRuleTestsResponse = z.infer<typeof CancelBulkRuleTestsResponse>;
 
 export const CreateRuleTestRequestBody = lazySchema(() => RuleTestCreateProps);
 export type CreateRuleTestRequestBody = z.infer<typeof CreateRuleTestRequestBody>;
@@ -714,6 +916,13 @@ export const FindRuleTestsResponse = lazySchema(() =>
   })
 );
 export type FindRuleTestsResponse = z.infer<typeof FindRuleTestsResponse>;
+
+export const GetBulkRuleTestsStatusResponse = lazySchema(() =>
+  z.object({
+    run: RuleTestsBulkRun.nullable(),
+  })
+);
+export type GetBulkRuleTestsStatusResponse = z.infer<typeof GetBulkRuleTestsStatusResponse>;
 
 export const GetFailedRuleTestsByRuleResponse = lazySchema(() =>
   z.object({
@@ -778,6 +987,28 @@ export type GetRuleTestsMaintenanceCandidatesResponse = z.infer<
   typeof GetRuleTestsMaintenanceCandidatesResponse
 >;
 
+export const RunBulkRuleTestsBatchRequestBody = lazySchema(() =>
+  z.object({
+    rule_ids: z.array(RuleTestRuleId).min(1).max(100),
+    /**
+     * The start of the bulk run.
+     */
+    since: isoDateTime().max(64).describe('The start of the bulk run.'),
+  })
+);
+export type RunBulkRuleTestsBatchRequestBody = z.infer<typeof RunBulkRuleTestsBatchRequestBody>;
+export type RunBulkRuleTestsBatchRequestBodyInput = z.input<
+  typeof RunBulkRuleTestsBatchRequestBody
+>;
+
+export const RunBulkRuleTestsBatchResponse = lazySchema(() =>
+  z.object({
+    rules: z.array(RuleTestsBulkRuleResult),
+    counts: RuleTestsBulkCounts,
+  })
+);
+export type RunBulkRuleTestsBatchResponse = z.infer<typeof RunBulkRuleTestsBatchResponse>;
+
 export const RunRuleTestsRequestBody = lazySchema(() =>
   z.object({
     rule_id: RuleTestRuleId,
@@ -790,13 +1021,13 @@ export const RunRuleTestsRequestBody = lazySchema(() =>
       .optional()
       .describe('Send the results as NDJSON lines while the tests run (`RuleTestRunStreamLine`).'),
     /**
-     * The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.
+     * The default is true. With false, the results of saved tests are not stored. The AlertZero rule maintenance worker reads only, so its runs do not store results.
      */
     store_results: z
       .boolean()
       .optional()
       .describe(
-        'The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.'
+        'The default is true. With false, the results of saved tests are not stored. The AlertZero rule maintenance worker reads only, so its runs do not store results.'
       ),
     draft: RuleTestDraft.optional(),
     /**
@@ -854,6 +1085,51 @@ export const SaveRuleTestResultsResponse = lazySchema(() =>
   })
 );
 export type SaveRuleTestResultsResponse = z.infer<typeof SaveRuleTestResultsResponse>;
+
+export const SelectBulkRuleTestsRulesRequestBody = lazySchema(() => RuleTestsBulkRuleFilter);
+export type SelectBulkRuleTestsRulesRequestBody = z.infer<
+  typeof SelectBulkRuleTestsRulesRequestBody
+>;
+export type SelectBulkRuleTestsRulesRequestBodyInput = z.input<
+  typeof SelectBulkRuleTestsRulesRequestBody
+>;
+
+export const SelectBulkRuleTestsRulesResponse = lazySchema(() =>
+  z.object({
+    rule_ids: z.array(RuleTestRuleId),
+    /**
+     * The number of rules that run.
+     */
+    total: z.number().int().describe('The number of rules that run.'),
+    /**
+     * The number of rules of the filter that do not run, because they have no tests or tests do not support their rule type.
+     */
+    skipped: z
+      .number()
+      .int()
+      .describe(
+        'The number of rules of the filter that do not run, because they have no tests or tests do not support their rule type.'
+      ),
+  })
+);
+export type SelectBulkRuleTestsRulesResponse = z.infer<typeof SelectBulkRuleTestsRulesResponse>;
+
+export const StartBulkRuleTestsRequestBody = lazySchema(() => RuleTestsBulkRuleFilter);
+export type StartBulkRuleTestsRequestBody = z.infer<typeof StartBulkRuleTestsRequestBody>;
+export type StartBulkRuleTestsRequestBodyInput = z.input<typeof StartBulkRuleTestsRequestBody>;
+
+export const StartBulkRuleTestsResponse = lazySchema(() =>
+  z.object({
+    execution_id: z.string(),
+    /**
+     * True when a bulk run already ran in the space. `execution_id` is that run.
+     */
+    already_running: z
+      .boolean()
+      .describe('True when a bulk run already ran in the space. `execution_id` is that run.'),
+  })
+);
+export type StartBulkRuleTestsResponse = z.infer<typeof StartBulkRuleTestsResponse>;
 
 export const UpdateRuleTestRequestParams = lazySchema(() =>
   z.object({

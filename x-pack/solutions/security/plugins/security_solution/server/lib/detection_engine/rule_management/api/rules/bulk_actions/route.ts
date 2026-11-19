@@ -49,6 +49,7 @@ import {
 } from '../../../logic/bulk_actions/validations';
 import { getExportByObjectIds } from '../../../logic/export/get_export_by_object_ids';
 import { createRuleTestsClient } from '../../../../rule_tests/logic/rule_tests_client';
+import { deleteRuleTestsOfDeletedRules } from '../../../../rule_tests/logic/delete_rule_tests_of_deleted_rules';
 import { duplicateRuleTests } from '../../../../rule_tests/logic/duplicate_rule_tests';
 import { RULE_MANAGEMENT_BULK_ACTION_SOCKET_TIMEOUT_MS } from '../../constants';
 import type { BulkActionError } from './bulk_actions_response';
@@ -354,6 +355,12 @@ export const performBulkActionRoute = (
               errors.push(...bulkDeleteResult.errors);
               deleted = bulkDeleteResult.rules;
               skipped = [...skipped, ...bulkDeleteResult.skipped];
+
+              await deleteRuleTestsOfDeletedRules({
+                ruleTestsClient,
+                ruleIds: deleted.map(({ params }) => params.ruleId),
+                logger,
+              });
               break;
             }
             case BulkActionTypeEnum.duplicate: {

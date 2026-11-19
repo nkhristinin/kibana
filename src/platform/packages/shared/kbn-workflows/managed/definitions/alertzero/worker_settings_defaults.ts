@@ -79,7 +79,7 @@ export const RULE_TUNING_WORKER_SETTINGS_DEFAULTS = {
   extras: { defaultValue: { analysisWindowDays: 7, fpCountThreshold: 10, fpRateThresholdPct: 50 } },
 } as const satisfies WorkerSettingsDefaults;
 
-export const RULE_TESTS_WORKER_SETTINGS_DEFAULTS = {
+export const RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS = {
   // One level: each proposal of this Worker (new tests, a changed or deleted test, a fix of the
   // rule) waits for a person, so there is no level that skips a gate.
   allowedAutonomyLevels: ['manual'],

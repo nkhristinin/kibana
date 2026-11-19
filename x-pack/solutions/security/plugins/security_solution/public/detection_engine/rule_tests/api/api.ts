@@ -8,21 +8,33 @@
 import type { Reducer } from 'react';
 import { fetchStream } from '@kbn/ml-response-stream/client';
 import type {
+  BulkCreateRuleTestsRequestBody,
+  BulkCreateRuleTestsResponse,
+  CancelBulkRuleTestsResponse,
   CreateRuleTestRequestBody,
   FindRuleTestsResponse,
+  GetBulkRuleTestsStatusResponse,
   GetRuleTestAlertEventsResponse,
   RuleTest,
   RuleTestRunResult,
   RuleTestRunStreamLine,
+  RuleTestsBulkRuleFilter,
   RunRuleTestsRequestBody,
   RunRuleTestsResponse,
   SaveRuleTestResultsRequestBody,
   SaveRuleTestResultsResponse,
+  SelectBulkRuleTestsRulesResponse,
+  StartBulkRuleTestsResponse,
   UpdateRuleTestRequestBody,
 } from '../../../../common/api/detection_engine/rule_tests';
 import {
   RULE_TEST_URL,
   RULE_TESTS_ALERT_EVENTS_URL,
+  RULE_TESTS_BULK_CANCEL_URL,
+  RULE_TESTS_BULK_CREATE_URL,
+  RULE_TESTS_BULK_SELECT_URL,
+  RULE_TESTS_BULK_STATUS_URL,
+  RULE_TESTS_BULK_URL,
   RULE_TESTS_RUN_URL,
   RULE_TESTS_SAVE_RESULTS_URL,
   RULE_TESTS_URL,
@@ -48,6 +60,14 @@ export const fetchRuleTest = (id: string) =>
 
 export const createRuleTest = (body: CreateRuleTestRequestBody) =>
   KibanaServices.get().http.fetch<RuleTest>(RULE_TESTS_URL, {
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify(body),
+  });
+
+/** Creates many tests of one rule in one request. Each result has the ID or the error. */
+export const bulkCreateRuleTests = (body: BulkCreateRuleTestsRequestBody) =>
+  KibanaServices.get().http.fetch<BulkCreateRuleTestsResponse>(RULE_TESTS_BULK_CREATE_URL, {
     method: 'POST',
     version: '1',
     body: JSON.stringify(body),
@@ -146,4 +166,33 @@ export const saveRuleTestResults = (body: SaveRuleTestResultsRequestBody) =>
     method: 'POST',
     version: '1',
     body: JSON.stringify(body),
+  });
+
+/** The rules of a filter that a bulk run runs, for the confirmation. */
+export const selectBulkRuleTestsRules = (filter: RuleTestsBulkRuleFilter) =>
+  KibanaServices.get().http.fetch<SelectBulkRuleTestsRulesResponse>(RULE_TESTS_BULK_SELECT_URL, {
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify(filter),
+  });
+
+export const startBulkRuleTests = (filter: RuleTestsBulkRuleFilter) =>
+  KibanaServices.get().http.fetch<StartBulkRuleTestsResponse>(RULE_TESTS_BULK_URL, {
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify(filter),
+  });
+
+export const fetchBulkRuleTestsStatus = (signal?: AbortSignal) =>
+  KibanaServices.get().http.fetch<GetBulkRuleTestsStatusResponse>(RULE_TESTS_BULK_STATUS_URL, {
+    method: 'GET',
+    version: '1',
+    signal,
+  });
+
+export const cancelBulkRuleTests = (executionId: string) =>
+  KibanaServices.get().http.fetch<CancelBulkRuleTestsResponse>(RULE_TESTS_BULK_CANCEL_URL, {
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify({ execution_id: executionId }),
   });

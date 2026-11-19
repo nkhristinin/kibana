@@ -90,7 +90,7 @@ const EXPECTED_WORKER_SETTINGS: Record<RegisteredWorkerId, ExpectedWorkerSetting
     extras: { lookbackDays: 14, maxGapsPerRun: 5 },
     triggerTypes: ['scheduled', 'manual'],
   },
-  'system-security-detection-rule-tests': {
+  'system-security-detection-rule-maintenance': {
     settingsVersion: 1,
     scheduleInterval: '2h',
     triggerTypes: ['scheduled', 'manual'],

@@ -50,6 +50,8 @@ import { BulkFillRuleGapsRuleLimitErrorModal } from './bulk_actions/bulk_schedul
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { RulesWithGapsOverviewPanel } from '../../../rule_gaps/components/rules_with_gaps_overview_panel';
 import { RulesTableWarnings } from './rules_table_warnings';
+import { BulkRunRuleTestsConfirmation } from '../../../rule_tests/components/bulk_run_rule_tests_confirmation';
+import { useBulkRunRuleTests } from '../../../rule_tests/hooks/use_bulk_run_rule_tests';
 
 const INITIAL_SORT_FIELD = 'enabled';
 
@@ -170,6 +172,8 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
 
   const { isBulkActionsDryRunLoading, executeBulkActionsDryRun } = useBulkActionsDryRun();
 
+  const { bulkRunSelection, prepareBulkRun, confirmBulkRun, cancelBulkRun } = useBulkRunRuleTests();
+
   const getBulkItemsPopoverContent = useBulkActions({
     filterOptions,
     confirmDeletion,
@@ -181,6 +185,7 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
     showBulkFillRuleGapsRuleLimitError,
     completeBulkEditForm,
     executeBulkActionsDryRun,
+    runRuleTests: prepareBulkRun,
   });
 
   const paginationMemo = useMemo(() => {
@@ -348,6 +353,13 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
           result={bulkActionsDryRunResult}
           onCancel={cancelBulkActionConfirmation}
           onConfirm={approveBulkActionConfirmation}
+        />
+      )}
+      {bulkRunSelection && (
+        <BulkRunRuleTestsConfirmation
+          selection={bulkRunSelection}
+          onCancel={cancelBulkRun}
+          onConfirm={confirmBulkRun}
         />
       )}
       {isBulkDuplicateConfirmationVisible && (

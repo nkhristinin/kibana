@@ -1,23 +1,23 @@
 version: "1"
-name: Detection Rule Tests Worker
+name: Detection Rule Maintenance Worker
 description: >
-  Selects the rules whose tests need a check and starts one rule tests review for each: an AI
-  review when the rule changed after the last check of the worker, else a visit that runs the
-  tests and calls AI only when a test fails. The worker only reads; each review holds its own
-  approval gate, and the sweep does not wait for them. A run where nothing changed starts
-  nothing.
+  The sweep of the Rule maintenance worker. Its first job is the rule tests: it selects the rules
+  whose tests need a check and starts one review for each: an AI review when the rule changed
+  after the last check of the worker, else a visit that runs the tests and calls AI only when a
+  test fails. The worker only reads; each review holds its own approval gate, and the sweep does
+  not wait for them. A run where nothing changed starts nothing.
 enabled: true
 tags:
   - security
-  - detection-rule-tests
+  - detection-rule-maintenance
 settings:
   # One sweep per space at a time. A second sweep would select the same rules.
   concurrency:
-    key: detection-rule-tests
+    key: detection-rule-maintenance
     strategy: drop
     max: 1
 triggers:
-  # The per-space Rule Tests worker owns the schedule. This global sweep stays manual-only.
+  # The per-space Rule maintenance worker owns the schedule. This global sweep stays manual-only.
   - type: manual
     inputs:
       properties:
@@ -94,7 +94,7 @@ steps:
         on-failure:
           continue: true
         with:
-          workflow-id: system-security-rule-tests-review
+          workflow-id: system-security-rule-maintenance-review
           run-as-mode: inherit
           inputs:
             rule_id: "{{ foreach.item.rule.rule_id }}"
@@ -121,7 +121,7 @@ steps:
         on-failure:
           continue: true
         with:
-          workflow-id: system-security-rule-tests-review
+          workflow-id: system-security-rule-maintenance-review
           run-as-mode: inherit
           inputs:
             rule_id: "{{ foreach.item.rule.rule_id }}"

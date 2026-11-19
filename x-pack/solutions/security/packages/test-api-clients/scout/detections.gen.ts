@@ -29,21 +29,34 @@ import type {
 import type {
   BuildRuleTestsMaintenanceProposalRequestBodyInput,
   BuildRuleTestsMaintenanceProposalResponse,
+  BulkCreateRuleTestsRequestBodyInput,
+  BulkCreateRuleTestsResponse,
+  BulkDeleteRuleTestsRequestBodyInput,
+  BulkDeleteRuleTestsResponse,
+  CancelBulkRuleTestsRequestBodyInput,
+  CancelBulkRuleTestsResponse,
   CreateRuleTestRequestBodyInput,
   CreateRuleTestResponse,
   DeleteRuleTestRequestParamsInput,
   FindRuleTestsRequestQueryInput,
   FindRuleTestsResponse,
+  GetBulkRuleTestsStatusResponse,
   GetFailedRuleTestsByRuleResponse,
   GetRuleTestRequestParamsInput,
   GetRuleTestResponse,
   GetRuleTestAlertEventsRequestQueryInput,
   GetRuleTestAlertEventsResponse,
   GetRuleTestsMaintenanceCandidatesResponse,
+  RunBulkRuleTestsBatchRequestBodyInput,
+  RunBulkRuleTestsBatchResponse,
   RunRuleTestsRequestBodyInput,
   RunRuleTestsResponse,
   SaveRuleTestResultsRequestBodyInput,
   SaveRuleTestResultsResponse,
+  SelectBulkRuleTestsRulesRequestBodyInput,
+  SelectBulkRuleTestsRulesResponse,
+  StartBulkRuleTestsRequestBodyInput,
+  StartBulkRuleTestsResponse,
   UpdateRuleTestRequestParamsInput,
   UpdateRuleTestRequestBodyInput,
   UpdateRuleTestResponse,
@@ -271,6 +284,80 @@ proposal. Nothing is saved. When nothing is left to propose, `proposal` is null.
     return apiClient.post<
       ScoutResponseBody<TResponseType, BuildRuleTestsMaintenanceProposalResponse>
     >(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * When you click "Save N selected tests" in the drafts card of the chat, the page creates the tests in one
+request. It checks that the rule exists (404) and the limit of 100 tests for each rule (400). The tests are
+written with one bulk request, so the request waits for one refresh of the index only.
+
+      */
+  async bulkCreateRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: BulkCreateRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, BulkCreateRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk_create`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, BulkCreateRuleTestsResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * Deletes the tests with the given `ids`, or all tests of the rule with the given `rule_id`. Give one of
+the two. The tests are deleted with one bulk request, so the request waits for one refresh of the index
+only. The rule does not have to exist: this also deletes the tests of a deleted rule.
+
+      */
+  async bulkDeleteRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: BulkDeleteRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, BulkDeleteRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk_delete`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, BulkDeleteRuleTestsResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
+      * When you click "Cancel" in the callout of a running bulk run, the page calls it. The workflow stops, and the
+batch request that runs stops before its next test. Results that are stored stay.
+
+      */
+  async cancelBulkRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: CancelBulkRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, CancelBulkRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk/cancel`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, CancelBulkRuleTestsResponse>>(path, {
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '1',
@@ -620,6 +707,29 @@ finishes and then call this operation once.
     );
   },
   /**
+      * The rules page calls it to show a callout while a bulk run runs and after it ends. It reads the execution
+of the bulk workflow and the outputs of its steps. `run` is null when the space has no bulk run.
+
+      */
+  async getBulkRuleTestsStatus<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetBulkRuleTestsStatusResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk/status`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetBulkRuleTestsStatusResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
       * Returns the rules that have tests with a failed last result, and the number of failed tests of each rule.
 One saved objects search with a terms aggregation on `rule_id`. A failed result can be for an older
 revision of the rule.
@@ -699,7 +809,7 @@ For an indicator match alert, also returns the matched indicator documents.
     );
   },
   /**
-      * Selects the enabled rules that the AlertZero rule tests worker checks in one run. The memory of the
+      * Selects the enabled rules that the AlertZero rule maintenance worker checks in one run. The memory of the
 worker is its own review history and its proposals: the selection does not read stored test results
 for the order. Rules without tests get a proposal of tests (5 rules or less). Rules with tests are
 checked with the oldest review of the worker first, never reviewed rules first (20 rules or less, 5 AI
@@ -1192,12 +1302,38 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
     );
   },
   /**
+      * Each iteration of the bulk workflow calls it with up to 100 rules. It runs all tests of each rule, one rule
+after another, and stores the results. A rule whose tests all have results newer than `since` and for the
+current revision of the rule does not run again, so a batch that the workflow retries does not repeat the
+finished rules. The counts of a skipped rule come from its stored results.
+
+      */
+  async runBulkRuleTestsBatch<TResponseType extends ScoutResponseType = 'json'>(
+    props: RunBulkRuleTestsBatchProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, RunBulkRuleTestsBatchResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk/run`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, RunBulkRuleTestsBatchResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
       * Runs the rule once on the events of each test, in a temporary index, and compares the alert count
 with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
 (the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
-Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+Without `test_ids` and `draft`, all tests of the rule (100 or less) run. A test that cannot
 run gets the status `error` with the reason; the other tests still run.
-The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+The tests of a run share one temporary index. A test with a field type conflict gets its own index. With `stream: true`, the
 response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
 when each test ends, and at the end.
 
@@ -1333,6 +1469,36 @@ the tests that did not change since the run. Otherwise nothing is stored.
       body: props.body,
       responseType: options.responseType ?? 'json',
     });
+  },
+  /**
+      * Turns a rules table filter or a list of rule IDs into the `rule_id` values of the rules that have tests and
+a rule type that tests support. The first step of the bulk workflow calls it, and the confirmation of the
+"Run tests" bulk action calls it to show how many rules run. At most 10,000 rules.
+
+      */
+  async selectBulkRuleTestsRules<TResponseType extends ScoutResponseType = 'json'>(
+    props: SelectBulkRuleTestsRulesProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, SelectBulkRuleTestsRulesResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk/select`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, SelectBulkRuleTestsRulesResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
   },
   /**
       * Assign users to detection alerts, and unassign them from alerts.
@@ -1559,6 +1725,32 @@ Optionally cascade the change to related detection alerts via `kibana.alert.atta
     );
   },
   /**
+      * When you select rules in the rules table, or use the current filter, and click "Run tests", the page calls
+this route. It starts the managed workflow that runs the tests of these rules, 50 rules per request, and
+stores the results on each test. One bulk run at a time runs in a space: when a run already runs, the
+route returns that run and does not start a second one.
+
+      */
+  async startBulkRuleTests<TResponseType extends ScoutResponseType = 'json'>(
+    props: StartBulkRuleTestsProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, StartBulkRuleTestsResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/internal/detection_engine/rule_tests/_bulk`;
+
+    return apiClient.post<ScoutResponseBody<TResponseType, StartBulkRuleTestsResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: props.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
    * Suggests user profiles.
    */
   async suggestUserProfiles<TResponseType extends ScoutResponseType = 'json'>(
@@ -1649,6 +1841,15 @@ export interface AlertsMigrationCleanupProps {
 export interface BuildRuleTestsMaintenanceProposalProps {
   body: BuildRuleTestsMaintenanceProposalRequestBodyInput;
 }
+export interface BulkCreateRuleTestsProps {
+  body: BulkCreateRuleTestsRequestBodyInput;
+}
+export interface BulkDeleteRuleTestsProps {
+  body: BulkDeleteRuleTestsRequestBodyInput;
+}
+export interface CancelBulkRuleTestsProps {
+  body: CancelBulkRuleTestsRequestBodyInput;
+}
 export interface CreateAlertsMigrationProps {
   body: CreateAlertsMigrationRequestBodyInput;
 }
@@ -1721,6 +1922,9 @@ export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
 }
+export interface RunBulkRuleTestsBatchProps {
+  body: RunBulkRuleTestsBatchRequestBodyInput;
+}
 export interface RunRuleTestsProps {
   body: RunRuleTestsRequestBodyInput;
 }
@@ -1738,6 +1942,9 @@ export interface SearchRulesProps {
 }
 export interface SearchUnifiedAlertsProps {
   body: SearchUnifiedAlertsRequestBodyInput;
+}
+export interface SelectBulkRuleTestsRulesProps {
+  body: SelectBulkRuleTestsRulesRequestBodyInput;
 }
 export interface SetAlertAssigneesProps {
   body: SetAlertAssigneesRequestBodyInput;
@@ -1765,6 +1972,9 @@ export interface SetUnifiedAlertsTagsProps {
 }
 export interface SetUnifiedAlertsWorkflowStatusProps {
   body: SetUnifiedAlertsWorkflowStatusRequestBodyInput;
+}
+export interface StartBulkRuleTestsProps {
+  body: StartBulkRuleTestsRequestBodyInput;
 }
 export interface SuggestUserProfilesProps {
   query: SuggestUserProfilesRequestQueryInput;

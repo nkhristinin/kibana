@@ -16,12 +16,12 @@
 
 import {
   RULE_COVERAGE_WORKER_SETTINGS_DEFAULTS,
-  RULE_TESTS_WORKER_SETTINGS_DEFAULTS,
+  RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS,
   RULE_TUNING_WORKER_SETTINGS_DEFAULTS,
 } from '@kbn/workflows/managed/definitions/alertzero/worker_settings_defaults';
 import {
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
-  SYSTEM_SECURITY_WORKER_DETECTION_RULE_TESTS_ID,
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_MAINTENANCE_ID,
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
 } from '../../constants';
 import { RuleCoverageWorkerExtras, RuleTuningWorkerExtras } from '../schemas';
@@ -76,9 +76,9 @@ export const RULE_COVERAGE_SETTINGS: WorkerSettingsDeclaration<RuleCoverageWorke
   extras: { schema: RuleCoverageWorkerExtras, defaultValue: RULE_COVERAGE_DEFAULT_EXTRAS },
 };
 
-/** Rule Tests has no settings of its own: the places of a run are fixed in the candidate route. */
-export const RULE_TESTS_SETTINGS: WorkerSettingsDeclaration = {
-  workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TESTS_ID,
-  allowedAutonomyLevels: RULE_TESTS_WORKER_SETTINGS_DEFAULTS.allowedAutonomyLevels,
-  scheduleInterval: RULE_TESTS_WORKER_SETTINGS_DEFAULTS.scheduleInterval,
+/** Rule maintenance has no settings of its own: the places of a run are fixed in the candidate route. */
+export const RULE_MAINTENANCE_SETTINGS: WorkerSettingsDeclaration = {
+  workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_MAINTENANCE_ID,
+  allowedAutonomyLevels: RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS.allowedAutonomyLevels,
+  scheduleInterval: RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS.scheduleInterval,
 };

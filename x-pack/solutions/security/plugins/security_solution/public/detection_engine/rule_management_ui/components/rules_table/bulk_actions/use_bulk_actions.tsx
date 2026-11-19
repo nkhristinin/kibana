@@ -57,6 +57,8 @@ import { ManualRuleRunEventTypes } from '../../../../../common/lib/telemetry';
 import { useUpsellingMessage } from '../../../../../common/hooks/use_upselling';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { MINIMUM_LICENSE_FOR_SUPPRESSION } from '../../../../../../common/detection_engine/constants';
+import type { RuleTestsBulkRuleFilter } from '../../../../../../common/api/detection_engine/rule_tests';
+import { BULK_ACTION_RUN_TESTS as RULE_TESTS_BULK_ACTION_RUN_TESTS } from '../../../../rule_tests/translations';
 
 interface UseBulkActionsArgs {
   filterOptions: FilterOptions;
@@ -74,6 +76,7 @@ interface UseBulkActionsArgs {
     bulkActionEditType: BulkActionEditType
   ) => Promise<BulkActionEditPayload | null>;
   executeBulkActionsDryRun: ExecuteBulkActionsDryRun;
+  runRuleTests: (filter: RuleTestsBulkRuleFilter) => Promise<void>;
 }
 
 export const useBulkActions = ({
@@ -87,6 +90,7 @@ export const useBulkActions = ({
   showBulkFillRuleGapsRuleLimitError,
   completeBulkEditForm,
   executeBulkActionsDryRun,
+  runRuleTests,
 }: UseBulkActionsArgs) => {
   const { services: startServices } = useKibana();
   const hasMlPermissions = useHasMlPermissions();
@@ -294,6 +298,23 @@ export const useBulkActions = ({
           status: 'success',
           rulesCount: enabledIds.length,
         });
+      };
+
+      const handleRunRuleTestsAction = async () => {
+        closePopover();
+        setIsPreflightInProgress(true);
+        await runRuleTests(
+          isAllSelected
+            ? {
+                query: globalQuery.query,
+                gaps_range_start: globalQuery.gapRange?.start,
+                gaps_range_end: globalQuery.gapRange?.end,
+                gap_fill_statuses: globalQuery.gapFillStatuses,
+                gap_auto_fill_scheduler_id: globalQuery.schedulerId,
+              }
+            : { ids: selectedRuleIds }
+        );
+        setIsPreflightInProgress(false);
       };
 
       const handleScheduleFillGapsAction = async () => {
@@ -622,6 +643,14 @@ export const useBulkActions = ({
               icon: undefined,
             },
             {
+              key: RULE_TESTS_BULK_ACTION_RUN_TESTS,
+              name: RULE_TESTS_BULK_ACTION_RUN_TESTS,
+              'data-test-subj': 'runRuleTestsBulk',
+              disabled: containsLoading || selectedRuleIds.length === 0 || !canEditRules,
+              onClick: handleRunRuleTestsAction,
+              icon: undefined,
+            },
+            {
               key: i18n.BULK_ACTION_DISABLE,
               name: i18n.BULK_ACTION_DISABLE,
               'data-test-subj': 'disableRuleBulk',
@@ -802,6 +831,7 @@ export const useBulkActions = ({
       completeBulkEditForm,
       filterOptions,
       activeSchedulerId,
+      runRuleTests,
     ]
   );
 

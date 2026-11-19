@@ -8,9 +8,9 @@
  */
 
 import { ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID, ALERTZERO_WORKER_MANAGEMENT } from './constants';
-import DETECTION_RULE_TESTS_YAML from './detection_rule_tests.yaml';
+import DETECTION_RULE_MAINTENANCE_YAML from './detection_rule_maintenance.yaml';
 import {
-  RULE_TESTS_WORKER_SETTINGS_DEFAULTS,
+  RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS,
   upgradeStoredWorkerSettings,
 } from './worker_settings_defaults';
 import {
@@ -19,18 +19,18 @@ import {
 } from './worker_template_values';
 import type { ManagedWorkflowDefinition } from '../../types';
 
-export const ALERTZERO_WORKER_DETECTION_RULE_TESTS_WORKFLOW_ID =
-  'system-security-detection-rule-tests';
+export const ALERTZERO_WORKER_DETECTION_RULE_MAINTENANCE_WORKFLOW_ID =
+  'system-security-detection-rule-maintenance';
 
-export const ALERTZERO_WORKER_DETECTION_RULE_TESTS_WORKFLOW = {
+export const ALERTZERO_WORKER_DETECTION_RULE_MAINTENANCE_WORKFLOW = {
   billable: true,
-  id: ALERTZERO_WORKER_DETECTION_RULE_TESTS_WORKFLOW_ID,
+  id: ALERTZERO_WORKER_DETECTION_RULE_MAINTENANCE_WORKFLOW_ID,
   management: ALERTZERO_WORKER_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
   version: 2,
   yamlTemplate: (values: ScheduledWorkerTemplateValues): string =>
     renderScheduledWorkerYaml(
-      DETECTION_RULE_TESTS_YAML,
-      upgradeStoredWorkerSettings(RULE_TESTS_WORKER_SETTINGS_DEFAULTS, values)
+      DETECTION_RULE_MAINTENANCE_YAML,
+      upgradeStoredWorkerSettings(RULE_MAINTENANCE_WORKER_SETTINGS_DEFAULTS, values)
     ),
 } as const satisfies ManagedWorkflowDefinition<ScheduledWorkerTemplateValues>;

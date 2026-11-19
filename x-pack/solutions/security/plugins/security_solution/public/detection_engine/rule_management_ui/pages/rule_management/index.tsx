@@ -27,6 +27,7 @@ import { AllRules } from '../../components/rules_table';
 import { RulesTableContextProvider } from '../../components/rules_table/rules_table/rules_table_context';
 import { RulesTableAppHeader } from '../../components/rules_table_app_header/rules_table_app_header';
 import { RuleUpdateCallouts } from '../../components/rule_update_callouts/rule_update_callouts';
+import { BulkRuleTestsCallout } from '../../../rule_tests/components/bulk_rule_tests_callout';
 import { useDeprecatedRulesTableCallout } from '../../../rule_management/components/rule_deprecation';
 import { RuleImportModal } from '../../components/rule_import_modal/rule_import_modal';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
@@ -124,6 +125,7 @@ const RulesPageContent = () => {
             kibanaServices={kibanaServices}
             categories={[DEFAULT_APP_CATEGORIES.security.id]}
           />
+          <BulkRuleTestsCallout />
           <AllRules data-test-subj="all-rules" />
         </SecuritySolutionPageWrapper>
       </RulesTableContextProvider>

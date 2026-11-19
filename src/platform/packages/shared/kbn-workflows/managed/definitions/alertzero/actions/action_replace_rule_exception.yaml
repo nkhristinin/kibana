@@ -2,7 +2,7 @@ version: "1"
 name: Replace a rule exception item
 description: >
   AlertZero action: replaces the conditions of an exception item of a detection rule with the
-  fix that the rule tests worker proposed. Executed by the proposal gate once an analyst
+  fix that the rule maintenance worker proposed. Executed by the proposal gate once an analyst
   approves, so the change is attributed to the approver. It changes the item only when the
   rule and the item did not change after the proposal, and the tests with the fix give the same
   results as the proof of the proposal.
@@ -28,7 +28,7 @@ triggers:
       properties:
         actionInput:
           type: object
-          description: The fix and its proof, from the rule tests worker.
+          description: The fix and its proof, from the rule maintenance worker.
           properties:
             rule_tests_kind:
               type: string
@@ -246,7 +246,7 @@ steps:
         os_types: "${{ steps.fetch_item.output.os_types }}"
         expire_time: "${{ steps.fetch_item.output.expire_time }}"
         comments:
-          - comment: "The conditions were changed by an approved proposal of the AlertZero Rule Tests worker. With them, {{ steps.check_proof.output.passed }} of {{ steps.check_proof.output.total }} rule tests pass."
+          - comment: "The conditions were changed by an approved proposal of the AlertZero Rule maintenance worker. With them, {{ steps.check_proof.output.passed }} of {{ steps.check_proof.output.total }} rule tests pass."
 
   # The tests run once with the saved item and store their results, as the approver. A failed
   # run does not undo the change.

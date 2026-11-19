@@ -1887,3 +1887,96 @@ export const IMPORTED_NOT_RUN = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.imported.notRun',
   { defaultMessage: 'Imported. It did not run in the source cluster.' }
 );
+
+// Bulk runs on the rules page
+export const BULK_ACTION_RUN_TESTS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.action',
+  { defaultMessage: 'Run tests' }
+);
+export const BULK_RUN_CONFIRM_TITLE = (total: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.confirmTitle', {
+    values: { total },
+    defaultMessage: 'Run the tests of {total, plural, one {# rule} other {# rules}}?',
+  });
+export const BULK_RUN_CONFIRM_NO_RULES_TITLE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.confirmNoRulesTitle',
+  { defaultMessage: 'No rules to test' }
+);
+export const BULK_RUN_CONFIRM_BODY = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.confirmBody',
+  {
+    defaultMessage:
+      'All tests of each rule run, one rule after the other, in the background. You can leave this page. The results replace the last results of the tests.',
+  }
+);
+export const BULK_RUN_CONFIRM_SKIPPED = (skipped: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.confirmSkipped', {
+    values: { skipped },
+    defaultMessage:
+      '{skipped, plural, one {# rule is} other {# rules are}} skipped: {skipped, plural, one {it has} other {they have}} no tests, or tests do not support the rule type.',
+  });
+export const BULK_RUN_CONFIRM_BUTTON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.confirmButton',
+  { defaultMessage: 'Run tests' }
+);
+export const BULK_RUN_CANCEL_BUTTON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.cancelButton',
+  { defaultMessage: 'Cancel' }
+);
+export const BULK_RUN_SELECT_ERROR = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.selectError',
+  { defaultMessage: 'Could not find the rules with tests' }
+);
+export const BULK_RUN_START_ERROR = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.startError',
+  { defaultMessage: 'Could not start the tests' }
+);
+export const BULK_RUN_STARTED = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.started',
+  { defaultMessage: 'The tests started. The callout on this page shows the progress.' }
+);
+export const BULK_RUN_ALREADY_RUNNING = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.alreadyRunning',
+  {
+    defaultMessage:
+      'Tests of rules already run in this space. A second run did not start. The callout on this page shows the run.',
+  }
+);
+export const BULK_RUN_SELECTING = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.selecting',
+  { defaultMessage: 'Running rule tests: finding the rules with tests' }
+);
+export const BULK_RUN_RUNNING = (done: number, total: number, failed: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.running', {
+    values: { done, total, failed },
+    defaultMessage:
+      'Running rule tests: {done, number} of {total, number} rules, {failed, number} failed',
+  });
+export const BULK_RUN_COMPLETED = (rules: number, failed: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.completed', {
+    values: { rules, failed },
+    defaultMessage:
+      'Rule tests finished: {rules, plural, one {# rule} other {# rules}}, {failed, number} failed',
+  });
+export const BULK_RUN_CANCELLED = (done: number, total: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.cancelled', {
+    values: { done, total },
+    defaultMessage: 'Rule tests cancelled: {done, number} of {total, number} rules ran',
+  });
+export const BULK_RUN_FAILED = (done: number, total: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.failed', {
+    values: { done, total },
+    defaultMessage: 'Rule tests stopped with an error: {done, number} of {total, number} rules ran',
+  });
+export const BULK_RUN_CANCEL_RUN = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.cancelRun',
+  { defaultMessage: 'Cancel' }
+);
+export const BULK_RUN_CANCEL_ERROR = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.cancelError',
+  { defaultMessage: 'Could not cancel the tests' }
+);
+export const BULK_RUN_DISMISS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.dismiss',
+  { defaultMessage: 'Dismiss' }
+);

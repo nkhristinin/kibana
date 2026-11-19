@@ -8,7 +8,7 @@
 import { chunk } from 'lodash';
 import type { SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
 import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { nodeBuilder } from '@kbn/es-query';
+import { nodeBuilder, nodeTypes } from '@kbn/es-query';
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
 import type {
   RuleTest,
@@ -18,10 +18,7 @@ import type {
   RuleTestSummary,
   RuleTestUpdateProps,
 } from '../../../../../common/api/detection_engine/rule_tests';
-import {
-  MAX_RULE_TESTS_PER_RULE,
-  MAX_RULE_TESTS_PER_RUN,
-} from '../../../../../common/detection_engine/rule_tests/constants';
+import { MAX_RULE_TESTS_PER_RULE } from '../../../../../common/detection_engine/rule_tests/constants';
 import { RULE_TEST_SAVED_OBJECT_TYPE } from '../saved_object/rule_test_type';
 
 export type RuleTestAttributes = Omit<
@@ -51,7 +48,7 @@ const SUMMARY_FIELDS: Array<keyof RuleTestAttributes> = [
 export interface RuleTestsClient {
   /** The tests of a rule without events and indicators, for lists. */
   findSummariesByRuleId: (ruleId: string) => Promise<RuleTestSummary[]>;
-  /** The first tests of a rule (by name) with events and indicators, for a run. */
+  /** All tests of a rule (100 or less, by name) with events and indicators, for a run. */
   findForRunByRuleId: (ruleId: string) => Promise<StoredRuleTest[]>;
   get: (id: string) => Promise<StoredRuleTest>;
   create: (props: RuleTestCreateProps) => Promise<RuleTest>;
@@ -62,6 +59,10 @@ export interface RuleTestsClient {
    */
   saveResult: (id: string, result: RuleTestResult, version: string | undefined) => Promise<void>;
   delete: (id: string) => Promise<void>;
+  /** Deletes tests with bulk requests of 1,000 tests. Each result has the ID or the error. */
+  bulkDelete: (ids: string[]) => Promise<RuleTestWriteResult[]>;
+  /** Deletes all tests of these rules, for example when the rules are deleted. */
+  deleteByRuleIds: (ruleIds: string[]) => Promise<RuleTestWriteResult[]>;
   /**
    * The rules with tests whose last result failed, and the number of these tests for each
    * rule. One search with a terms aggregation on `rule_id`.
@@ -75,6 +76,15 @@ export interface RuleTestsClient {
   findExistingIds: (ids: string[]) => Promise<Set<string>>;
   /** The IDs of the tests of each of these rules, by name. */
   findIdsByRuleIds: (ruleIds: string[]) => Promise<Map<string, string[]>>;
+  /** The last result of each test of these rules (null before the first run), by `rule_id`. */
+  findLastResultsByRuleIds: (
+    ruleIds: string[]
+  ) => Promise<Map<string, Array<RuleTestResult | null>>>;
+  /**
+   * The rules and the tests with a stored result of this time or later, and the tests of each
+   * status. One search with aggregations on the mapped fields, for the progress of a bulk run.
+   */
+  countResultsSince: (since: string) => Promise<RuleTestResultsCount>;
   /**
    * The number of tests and of failed tests of each rule that has tests, for the maintenance
    * worker. One search with a terms aggregation on `rule_id`.
@@ -105,11 +115,22 @@ export interface RuleTestsAggregate {
   newestFailedRunAt: number | undefined;
 }
 
+export interface RuleTestResultsCount {
+  rules: number;
+  tests: number;
+  passed: number;
+  failed: number;
+  errors: number;
+}
+
 /** A KQL filter can have this number of `rule_id` values or less (the ES clause limit is 1024). */
 const MAX_RULE_IDS_PER_FILTER = 1000;
 
 /** Tests can be 1 MB each, so the export reads them in small pages. */
 const EXPORT_PAGE_SIZE = 20;
+
+/** The number of tests in one bulk delete request, and in one page of IDs to delete. */
+const BULK_DELETE_SIZE = 1000;
 
 /** More rules than this with failed tests are not counted. */
 const MAX_RULES_WITH_FAILED_TESTS = 10_000;
@@ -188,6 +209,23 @@ export const createRuleTestsClient = (
       await savedObjectsClient.get<RuleTestAttributes>(RULE_TEST_SAVED_OBJECT_TYPE, id)
     );
 
+  const bulkDelete = async (ids: string[]): Promise<RuleTestWriteResult[]> => {
+    const results: RuleTestWriteResult[] = [];
+    for (const part of chunk(ids, BULK_DELETE_SIZE)) {
+      const { statuses } = await savedObjectsClient.bulkDelete(
+        part.map((id) => ({ type: RULE_TEST_SAVED_OBJECT_TYPE, id }))
+      );
+      results.push(
+        ...statuses.map(({ id, success, error }) =>
+          success || !error
+            ? { id }
+            : { id, error: { statusCode: error.statusCode, message: error.message } }
+        )
+      );
+    }
+    return results;
+  };
+
   return {
     findSummariesByRuleId: async (ruleId) => {
       const response = await savedObjectsClient.find<Partial<RuleTestAttributes>>({
@@ -201,7 +239,7 @@ export const createRuleTestsClient = (
     findForRunByRuleId: async (ruleId) => {
       const response = await savedObjectsClient.find<RuleTestAttributes>({
         ...findOptions(ruleId),
-        perPage: MAX_RULE_TESTS_PER_RUN,
+        perPage: MAX_RULE_TESTS_PER_RULE,
       });
       return response.saved_objects.map(toStoredRuleTest);
     },
@@ -257,6 +295,30 @@ export const createRuleTestsClient = (
 
     delete: async (id) => {
       await savedObjectsClient.delete(RULE_TEST_SAVED_OBJECT_TYPE, id);
+    },
+
+    bulkDelete,
+
+    deleteByRuleIds: async (ruleIds) => {
+      const ids: string[] = [];
+      for (const part of chunk(ruleIds, MAX_RULE_IDS_PER_FILTER)) {
+        const finder = savedObjectsClient.createPointInTimeFinder<
+          Pick<RuleTestAttributes, 'rule_id'>
+        >({
+          type: RULE_TEST_SAVED_OBJECT_TYPE,
+          filter: ruleIdFilter(part),
+          fields: ['rule_id'],
+          perPage: BULK_DELETE_SIZE,
+        });
+        try {
+          for await (const { saved_objects: page } of finder.find()) {
+            ids.push(...page.map(({ id }) => id));
+          }
+        } finally {
+          await finder.close();
+        }
+      }
+      return bulkDelete(ids);
     },
 
     countFailedTestsByRule: async () => {
@@ -361,6 +423,64 @@ export const createRuleTestsClient = (
         ids.set(attributes.rule_id, [...(ids.get(attributes.rule_id) ?? []), id]);
       });
       return ids;
+    },
+
+    findLastResultsByRuleIds: async (ruleIds) => {
+      const results = new Map<string, Array<RuleTestResult | null>>();
+      for (const ids of chunk(ruleIds, MAX_RULE_IDS_PER_FILTER / MAX_RULE_TESTS_PER_RULE)) {
+        const { saved_objects: found } = await savedObjectsClient.find<
+          Pick<RuleTestAttributes, 'rule_id' | 'last_result'>
+        >({
+          type: RULE_TEST_SAVED_OBJECT_TYPE,
+          filter: ruleIdFilter(ids),
+          fields: ['rule_id', 'last_result'],
+          perPage: ids.length * MAX_RULE_TESTS_PER_RULE,
+        });
+        found.forEach(({ attributes }) => {
+          results.set(attributes.rule_id, [
+            ...(results.get(attributes.rule_id) ?? []),
+            attributes.last_result ?? null,
+          ]);
+        });
+      }
+      return results;
+    },
+
+    countResultsSince: async (since) => {
+      const attribute = (name: string) => `${RULE_TEST_SAVED_OBJECT_TYPE}.attributes.${name}`;
+      const response = await savedObjectsClient.find<
+        unknown,
+        {
+          rules: { value: number };
+          statuses: { buckets: Array<{ key: string; doc_count: number }> };
+        }
+      >({
+        type: RULE_TEST_SAVED_OBJECT_TYPE,
+        perPage: 0,
+        filter: nodeTypes.function.buildNode(
+          'range',
+          attribute('last_result.executed_at'),
+          'gte',
+          since
+        ),
+        aggs: {
+          rules: { cardinality: { field: attribute('rule_id') } },
+          statuses: { terms: { field: attribute('last_result.status'), size: 3 } },
+        },
+      });
+      const byStatus = new Map(
+        (response.aggregations?.statuses.buckets ?? []).map(({ key, doc_count: count }) => [
+          key,
+          count,
+        ])
+      );
+      return {
+        rules: response.aggregations?.rules.value ?? 0,
+        tests: response.total,
+        passed: byStatus.get('passed') ?? 0,
+        failed: byStatus.get('failed') ?? 0,
+        errors: byStatus.get('error') ?? 0,
+      };
     },
 
     aggregateByRule: async () => {

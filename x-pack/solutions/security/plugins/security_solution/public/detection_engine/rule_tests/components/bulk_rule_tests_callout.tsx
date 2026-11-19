@@ -1,0 +1,121 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ComponentType } from 'react';
+import React, { useCallback, useState } from 'react';
+import { EuiSpacer } from '@elastic/eui';
+import type { KbnCalloutProps } from '@kbn/ui-callout';
+import {
+  KbnDangerCallout,
+  KbnInfoCallout,
+  KbnSuccessCallout,
+  KbnWarningCallout,
+} from '@kbn/ui-callout';
+import type { RuleTestsBulkRun } from '../../../../common/api/detection_engine/rule_tests';
+import { useUserPrivileges } from '../../../common/components/user_privileges';
+import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { useKibana } from '../../../common/lib/kibana';
+import {
+  useBulkRuleTestsStatusQuery,
+  useCancelBulkRuleTestsMutation,
+} from '../api/use_bulk_rule_tests';
+import * as i18n from '../translations';
+
+/** The execution ID of the last finished bulk run that the user dismissed. */
+const DISMISSED_RUN_STORAGE_KEY = 'securitySolution.ruleTests.dismissedBulkRun';
+
+const getTitle = (run: RuleTestsBulkRun): string => {
+  switch (run.status) {
+    case 'running':
+      return run.rules_total === 0 && run.rules_done === 0
+        ? i18n.BULK_RUN_SELECTING
+        : i18n.BULK_RUN_RUNNING(run.rules_done, run.rules_total, run.failed);
+    case 'completed':
+      return i18n.BULK_RUN_COMPLETED(run.rules_done, run.failed);
+    case 'cancelled':
+      return i18n.BULK_RUN_CANCELLED(run.rules_done, run.rules_total);
+    default:
+      return i18n.BULK_RUN_FAILED(run.rules_done, run.rules_total);
+  }
+};
+
+const getCallout = (run: RuleTestsBulkRun): ComponentType<KbnCalloutProps> => {
+  if (run.status === 'running') {
+    return KbnInfoCallout;
+  }
+  if (run.status === 'failed') {
+    return KbnDangerCallout;
+  }
+  return run.status === 'completed' &&
+    run.failed === 0 &&
+    run.errors === 0 &&
+    run.rules_not_run === 0
+    ? KbnSuccessCallout
+    : KbnWarningCallout;
+};
+
+/**
+ * The bulk run of rule tests of the space on the rules page: the progress while it runs, and the
+ * counts after it ends, until the user dismisses it.
+ */
+export const BulkRuleTestsCallout = () => {
+  const { storage } = useKibana().services;
+  const { addError } = useAppToasts();
+  const canEditRules = useUserPrivileges().rulesPrivileges.rules.edit;
+  const { data } = useBulkRuleTestsStatusQuery();
+  const { mutate: cancelRun, isLoading: isCancelling } = useCancelBulkRuleTestsMutation();
+  const [dismissedRunId, setDismissedRunId] = useState<string | undefined>(() =>
+    storage.get(DISMISSED_RUN_STORAGE_KEY)
+  );
+
+  const run = data?.run;
+  const runId = run?.execution_id;
+
+  const dismiss = useCallback(() => {
+    storage.set(DISMISSED_RUN_STORAGE_KEY, runId);
+    setDismissedRunId(runId);
+  }, [storage, runId]);
+
+  const cancel = useCallback(() => {
+    if (runId) {
+      cancelRun(runId, {
+        onError: (error) => addError(error, { title: i18n.BULK_RUN_CANCEL_ERROR }),
+      });
+    }
+  }, [runId, cancelRun, addError]);
+
+  if (!run || runId === dismissedRunId) {
+    return null;
+  }
+
+  const isRunning = run.status === 'running';
+  const Callout = getCallout(run);
+  return (
+    <>
+      <Callout
+        size="s"
+        title={getTitle(run)}
+        actionProps={
+          isRunning && canEditRules
+            ? {
+                primary: {
+                  children: i18n.BULK_RUN_CANCEL_RUN,
+                  onClick: cancel,
+                  isLoading: isCancelling,
+                  'data-test-subj': 'bulkRuleTestsCancel',
+                },
+              }
+            : undefined
+        }
+        onDismiss={isRunning ? undefined : dismiss}
+        dismissButtonProps={{ 'aria-label': i18n.BULK_RUN_DISMISS }}
+        data-test-subj="bulkRuleTestsCallout"
+      />
+      <EuiSpacer size="s" />
+    </>
+  );
+};

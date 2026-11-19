@@ -28,12 +28,12 @@ export const MAX_DECISION_CHECKS_PER_RUN = 40;
 export const MAX_NEW_CASES_PER_RULE = 5;
 
 /**
- * The review workflow of one rule. Its concurrency key is `rule-tests-review-<rule_id>`, and
+ * The review workflow of one rule. Its concurrency key is `rule-maintenance-review-<rule_id>`, and
  * its run name ends with `(revision <n>)`: the revision of the rule that the review checked.
  */
-export const RULE_TESTS_REVIEW_WORKFLOW_ID = 'system-security-rule-tests-review';
-export const RULE_TESTS_REVIEW_CONCURRENCY_PREFIX = 'rule-tests-review-';
-export const RULE_TESTS_REVIEW_RUN_NAME_REVISION = /\(revision (\d+)\)$/;
+export const RULE_MAINTENANCE_REVIEW_WORKFLOW_ID = 'system-security-rule-maintenance-review';
+export const RULE_MAINTENANCE_REVIEW_CONCURRENCY_PREFIX = 'rule-maintenance-review-';
+export const RULE_MAINTENANCE_REVIEW_RUN_NAME_REVISION = /\(revision (\d+)\)$/;
 
 /**
  * Each proposal of the worker has this key in its action input, also a proposal with no action

@@ -9,9 +9,9 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import {
-  RULE_TESTS_REVIEW_CONCURRENCY_PREFIX,
-  RULE_TESTS_REVIEW_RUN_NAME_REVISION,
-  RULE_TESTS_REVIEW_WORKFLOW_ID,
+  RULE_MAINTENANCE_REVIEW_CONCURRENCY_PREFIX,
+  RULE_MAINTENANCE_REVIEW_RUN_NAME_REVISION,
+  RULE_MAINTENANCE_REVIEW_WORKFLOW_ID,
 } from './constants';
 
 export type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
@@ -43,8 +43,8 @@ const ACTIVE_STATUSES = [
 ];
 
 const toRuleId = (concurrencyGroupKey: string | undefined): string | undefined =>
-  concurrencyGroupKey?.startsWith(RULE_TESTS_REVIEW_CONCURRENCY_PREFIX)
-    ? concurrencyGroupKey.slice(RULE_TESTS_REVIEW_CONCURRENCY_PREFIX.length)
+  concurrencyGroupKey?.startsWith(RULE_MAINTENANCE_REVIEW_CONCURRENCY_PREFIX)
+    ? concurrencyGroupKey.slice(RULE_MAINTENANCE_REVIEW_CONCURRENCY_PREFIX.length)
     : undefined;
 
 /**
@@ -66,7 +66,7 @@ export const readWorkerReviews = async ({
   for (let page = 1; page <= MAX_PAGES; page++) {
     const { results } = await workflowsApi.getWorkflowExecutions(
       {
-        workflowId: RULE_TESTS_REVIEW_WORKFLOW_ID,
+        workflowId: RULE_MAINTENANCE_REVIEW_WORKFLOW_ID,
         statuses: [ExecutionStatus.COMPLETED],
         collapse: 'concurrencyGroupKey',
         sortField: 'finishedAt',
@@ -81,7 +81,7 @@ export const readWorkerReviews = async ({
     results.forEach(({ concurrencyGroupKey, finishedAt, runName }) => {
       const ruleId = toRuleId(concurrencyGroupKey);
       if (ruleId && finishedAt && !finished.has(ruleId)) {
-        const revision = runName?.match(RULE_TESTS_REVIEW_RUN_NAME_REVISION)?.[1];
+        const revision = runName?.match(RULE_MAINTENANCE_REVIEW_RUN_NAME_REVISION)?.[1];
         finished.set(ruleId, {
           finishedAt: Date.parse(finishedAt),
           revision: revision !== undefined ? Number(revision) : undefined,
@@ -95,7 +95,7 @@ export const readWorkerReviews = async ({
 
   const { results: running } = await workflowsApi.getWorkflowExecutions(
     {
-      workflowId: RULE_TESTS_REVIEW_WORKFLOW_ID,
+      workflowId: RULE_MAINTENANCE_REVIEW_WORKFLOW_ID,
       statuses: ACTIVE_STATUSES,
       collapse: 'concurrencyGroupKey',
       omitStepRuns: true,

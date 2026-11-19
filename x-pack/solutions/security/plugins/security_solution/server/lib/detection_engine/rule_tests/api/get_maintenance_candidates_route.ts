@@ -16,7 +16,7 @@ import type { RunRulePreviewDeps } from '../../rule_preview/api/preview_rules/ru
 import { findMaintenanceCandidates } from '../logic/maintenance/find_maintenance_candidates';
 import type { WorkflowsManagementApi } from '../logic/maintenance/worker_reviews';
 
-/** The rules that the AlertZero rule tests worker checks in one run. */
+/** The rules that the AlertZero rule maintenance worker checks in one run. */
 export const getMaintenanceCandidatesRoute = (
   router: SecuritySolutionPluginRouter,
   previewDeps: RunRulePreviewDeps,

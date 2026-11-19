@@ -17,6 +17,8 @@ import {
 import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { buildSiemResponse } from '../../../../routes/utils';
+import { deleteRuleTestsOfDeletedRules } from '../../../../rule_tests/logic/delete_rule_tests_of_deleted_rules';
+import { createRuleTestsClient } from '../../../../rule_tests/logic/rule_tests_client';
 import { readRules } from '../../../logic/detection_rules_client/read_rules';
 import { getIdError, transform } from '../../../utils/utils';
 
@@ -66,6 +68,12 @@ export const deleteRuleRoute = (router: SecuritySolutionPluginRouter) => {
 
           await detectionRulesClient.deleteRule({
             ruleId: rule.id,
+          });
+
+          await deleteRuleTestsOfDeletedRules({
+            ruleTestsClient: createRuleTestsClient(ctx.core.savedObjects.client),
+            ruleIds: [rule.params.ruleId],
+            logger: ctx.securitySolution.getLogger(),
           });
 
           const transformed = transform(rule);

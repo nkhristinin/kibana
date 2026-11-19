@@ -58,6 +58,101 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuleTest'
 
+  /internal/detection_engine/rule_tests/_bulk_create:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: BulkCreateRuleTests
+      summary: Create many tests for one detection rule
+      description: |
+        When you click "Save N selected tests" in the drafts card of the chat, the page creates the tests in one
+        request. It checks that the rule exists (404) and the limit of 100 tests for each rule (400). The tests are
+        written with one bulk request, so the request waits for one refresh of the index only.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rule_id
+                - tests
+              properties:
+                rule_id:
+                  $ref: '#/components/schemas/RuleTestRuleId'
+                tests:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RuleTestUpdateProps'
+                  minItems: 1
+                  maxItems: 100
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    description: One result for each test, in the order of the request.
+                    items:
+                      $ref: '#/components/schemas/RuleTestBulkWriteResult'
+
+  /internal/detection_engine/rule_tests/_bulk_delete:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: BulkDeleteRuleTests
+      summary: Delete many rule tests
+      description: |
+        Deletes the tests with the given `ids`, or all tests of the rule with the given `rule_id`. Give one of
+        the two. The tests are deleted with one bulk request, so the request waits for one refresh of the index
+        only. The rule does not have to exist: this also deletes the tests of a deleted rule.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RuleTestId'
+                  minItems: 1
+                  maxItems: 1000
+                rule_id:
+                  $ref: '#/components/schemas/RuleTestRuleId'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - deleted
+                  - errors
+                properties:
+                  deleted:
+                    type: integer
+                    description: The number of deleted tests.
+                  errors:
+                    type: array
+                    description: The tests that were not deleted, for example because they do not exist.
+                    items:
+                      $ref: '#/components/schemas/RuleTestBulkWriteResult'
+
   /internal/detection_engine/rule_tests/{id}:
     get:
       x-labels: [ess, serverless]
@@ -138,9 +233,9 @@ paths:
         Runs the rule once on the events of each test, in a temporary index, and compares the alert count
         with the expected result. Real data and real alerts do not change. Send `test_ids` to run saved tests
         (the result is saved on each test), or `draft` to run a test that is not saved (the result is not saved).
-        Without `test_ids` and `draft`, the first 20 tests of the rule (by name) run. A test that cannot
+        Without `test_ids` and `draft`, all tests of the rule (100 or less) run. A test that cannot
         run gets the status `error` with the reason; the other tests still run.
-        The tests of a run share temporary indices (one for each 20 tests). With `stream: true`, the
+        The tests of a run share one temporary index. A test with a field type conflict gets its own index. With `stream: true`, the
         response is NDJSON: one `RuleTestRunStreamLine` when the run starts, when each test starts,
         when each test ends, and at the end.
       tags:
@@ -166,7 +261,7 @@ paths:
                   description: Send the results as NDJSON lines while the tests run (`RuleTestRunStreamLine`).
                 store_results:
                   type: boolean
-                  description: The default is true. With false, the results of saved tests are not stored. The AlertZero rule tests worker reads only, so its runs do not store results.
+                  description: The default is true. With false, the results of saved tests are not stored. The AlertZero rule maintenance worker reads only, so its runs do not store results.
                 draft:
                   $ref: '#/components/schemas/RuleTestDraft'
                 rule:
@@ -288,9 +383,9 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: GetRuleTestsMaintenanceCandidates
-      summary: Rules for the rule tests maintenance worker
+      summary: Rules for the rule maintenance worker
       description: |
-        Selects the enabled rules that the AlertZero rule tests worker checks in one run. The memory of the
+        Selects the enabled rules that the AlertZero rule maintenance worker checks in one run. The memory of the
         worker is its own review history and its proposals: the selection does not read stored test results
         for the order. Rules without tests get a proposal of tests (5 rules or less). Rules with tests are
         checked with the oldest review of the worker first, never reviewed rules first (20 rules or less, 5 AI
@@ -335,7 +430,7 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: BuildRuleTestsMaintenanceProposal
-      summary: Build the proposal of an AI review of the rule tests maintenance worker
+      summary: Build the proposal of an AI review of the rule maintenance worker
       description: |
         Checks the answer of the AI review of one rule and builds the proposal for AlertZero. Draft tests get
         the events of their alerts. Drafts with a case (the values of the rule fields) that a test or a
@@ -369,6 +464,203 @@ paths:
                     description: Why drafts or changes of the review were not proposed.
                     items:
                       type: string
+
+  /internal/detection_engine/rule_tests/_bulk:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: StartBulkRuleTests
+      summary: Run the tests of many rules in the background
+      description: |
+        When you select rules in the rules table, or use the current filter, and click "Run tests", the page calls
+        this route. It starts the managed workflow that runs the tests of these rules, 50 rules per request, and
+        stores the results on each test. One bulk run at a time runs in a space: when a run already runs, the
+        route returns that run and does not start a second one.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleTestsBulkRuleFilter'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - execution_id
+                  - already_running
+                properties:
+                  execution_id:
+                    type: string
+                  already_running:
+                    type: boolean
+                    description: True when a bulk run already ran in the space. `execution_id` is that run.
+
+  /internal/detection_engine/rule_tests/_bulk/select:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: SelectBulkRuleTestsRules
+      summary: Select the rules of a bulk run of rule tests
+      description: |
+        Turns a rules table filter or a list of rule IDs into the `rule_id` values of the rules that have tests and
+        a rule type that tests support. The first step of the bulk workflow calls it, and the confirmation of the
+        "Run tests" bulk action calls it to show how many rules run. At most 10,000 rules.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleTestsBulkRuleFilter'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - rule_ids
+                  - total
+                  - skipped
+                properties:
+                  rule_ids:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestRuleId'
+                  total:
+                    type: integer
+                    description: The number of rules that run.
+                  skipped:
+                    type: integer
+                    description: The number of rules of the filter that do not run, because they have no tests or tests do not support their rule type.
+
+  /internal/detection_engine/rule_tests/_bulk/run:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: RunBulkRuleTestsBatch
+      summary: Run the tests of a batch of rules
+      description: |
+        Each iteration of the bulk workflow calls it with up to 100 rules. It runs all tests of each rule, one rule
+        after another, and stores the results. A rule whose tests all have results newer than `since` and for the
+        current revision of the rule does not run again, so a batch that the workflow retries does not repeat the
+        finished rules. The counts of a skipped rule come from its stored results.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rule_ids
+                - since
+              properties:
+                rule_ids:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RuleTestRuleId'
+                  minItems: 1
+                  maxItems: 100
+                since:
+                  type: string
+                  format: date-time
+                  maxLength: 64
+                  description: The start of the bulk run.
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - rules
+                  - counts
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RuleTestsBulkRuleResult'
+                  counts:
+                    $ref: '#/components/schemas/RuleTestsBulkCounts'
+
+  /internal/detection_engine/rule_tests/_bulk/status:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetBulkRuleTestsStatus
+      summary: The current or last bulk run of rule tests in the space
+      description: |
+        The rules page calls it to show a callout while a bulk run runs and after it ends. It reads the execution
+        of the bulk workflow and the outputs of its steps. `run` is null when the space has no bulk run.
+      tags:
+        - Rule tests API
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - run
+                properties:
+                  run:
+                    $ref: '#/components/schemas/RuleTestsBulkRun'
+                    nullable: true
+
+  /internal/detection_engine/rule_tests/_bulk/cancel:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: CancelBulkRuleTests
+      summary: Cancel a bulk run of rule tests
+      description: |
+        When you click "Cancel" in the callout of a running bulk run, the page calls it. The workflow stops, and the
+        batch request that runs stops before its next test. Results that are stored stay.
+      tags:
+        - Rule tests API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - execution_id
+              properties:
+                execution_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - cancelled
+                properties:
+                  cancelled:
+                    type: boolean
+                    description: False when the run already ended.
 
   /internal/detection_engine/rule_tests/_alert_events:
     get:
@@ -423,6 +715,25 @@ components:
       minLength: 1
       maxLength: 512
       description: The stable `rule_id` of the rule that the test belongs to. It does not change when the rule is edited or upgraded.
+
+    RuleTestBulkWriteResult:
+      type: object
+      description: The result of a bulk write for one test. `error` is set when the write failed.
+      required:
+        - id
+      properties:
+        id:
+          $ref: '#/components/schemas/RuleTestId'
+        error:
+          type: object
+          required:
+            - status_code
+            - message
+          properties:
+            status_code:
+              type: integer
+            message:
+              type: string
 
     RuleTestName:
       type: string
@@ -1176,3 +1487,145 @@ components:
           type: object
           description: The data of a `security.exception` card with the proposed exception.
           additionalProperties: true
+
+    RuleTestsBulkRuleFilter:
+      type: object
+      description: The rules of a bulk run, as the rules table selects them. Send `query` (the KQL of the table filter, with the optional gap filter of the table) or `ids`.
+      properties:
+        query:
+          type: string
+          maxLength: 20000
+          description: The KQL filter of the rules table. An empty string is all rules.
+        ids:
+          type: array
+          description: The saved object IDs of the selected rules.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+          minItems: 1
+          maxItems: 1000
+        gaps_range_start:
+          type: string
+          maxLength: 64
+        gaps_range_end:
+          type: string
+          maxLength: 64
+        gap_fill_statuses:
+          type: array
+          items:
+            $ref: '../model/rule_schema/common_attributes.schema.yaml#/components/schemas/GapFillStatus'
+          maxItems: 10
+        gap_auto_fill_scheduler_id:
+          type: string
+          maxLength: 256
+
+    RuleTestsBulkCounts:
+      type: object
+      required:
+        - rules
+        - tests
+        - passed
+        - failed
+        - errors
+      properties:
+        rules:
+          type: integer
+          description: The rules whose tests ran or already had results of this bulk run.
+        tests:
+          type: integer
+        passed:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: integer
+          description: Tests that could not run (status `error`).
+
+    RuleTestsBulkRuleResult:
+      type: object
+      required:
+        - rule_id
+        - status
+        - tests
+        - passed
+        - failed
+        - errors
+      properties:
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        status:
+          type: string
+          enum:
+            - ran
+            - already_ran
+            - not_found
+            - error
+          description: '`already_ran`: the tests had results of this bulk run, so they did not run again. `not_found`: the rule was deleted. `error`: the run of the rule failed.'
+        tests:
+          type: integer
+        passed:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: integer
+        message:
+          type: string
+
+    RuleTestsBulkRun:
+      type: object
+      required:
+        - execution_id
+        - status
+        - started_at
+        - rules_total
+        - rules_skipped
+        - rules_done
+        - rules_not_run
+        - tests
+        - passed
+        - failed
+        - errors
+      properties:
+        execution_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - running
+            - completed
+            - failed
+            - cancelled
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        started_by:
+          type: string
+          description: The user who started the run.
+        rules_total:
+          type: integer
+          description: The rules with tests that the run selected. 0 until the selection ends.
+        rules_skipped:
+          type: integer
+          description: The rules of the filter without tests, or with a rule type that tests do not support.
+        rules_done:
+          type: integer
+          description: The rules of the batches that ended.
+        rules_not_run:
+          type: integer
+          description: The rules of the batches that failed after all retries, or the rules that were deleted or failed to run.
+        tests:
+          type: integer
+        passed:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: integer
+        error:
+          type: string
+          description: Why the run failed.

@@ -10,7 +10,7 @@ import type { WatchAutonomyLevel, WorkerSettings } from '../schemas';
 import { buildCompleteWorkerSettingsSchema, buildDefaultWorkerSettings } from './contract';
 import {
   RULE_COVERAGE_SETTINGS,
-  RULE_TESTS_SETTINGS,
+  RULE_MAINTENANCE_SETTINGS,
   RULE_TUNING_SETTINGS,
 } from './detection_watch';
 import { ENDPOINT_ANALYSIS_SETTINGS } from './forensics_watch';
@@ -26,7 +26,7 @@ export const WORKER_SETTINGS_DECLARATIONS: readonly WorkerSettingsDeclaration[] 
   ENDPOINT_ANALYSIS_SETTINGS,
   RULE_TUNING_SETTINGS,
   RULE_COVERAGE_SETTINGS,
-  RULE_TESTS_SETTINGS,
+  RULE_MAINTENANCE_SETTINGS,
 ];
 
 interface WorkerSettingsContract {

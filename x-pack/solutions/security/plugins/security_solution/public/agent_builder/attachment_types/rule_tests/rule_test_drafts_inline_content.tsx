@@ -35,7 +35,7 @@ import type {
 } from '../../../../common/detection_engine/rule_tests/agent_attachment';
 import { getRuleTestPath } from '../../../../common/detection_engine/rule_tests/agent_attachment';
 import { useRule } from '../../../detection_engine/rule_management/logic/use_rule';
-import { createRuleTest, runRuleTests } from '../../../detection_engine/rule_tests/api/api';
+import { bulkCreateRuleTests, runRuleTests } from '../../../detection_engine/rule_tests/api/api';
 import {
   useFindRuleTestsQuery,
   useInvalidateFindRuleTestsQuery,
@@ -77,8 +77,7 @@ const getCoverageText = (coverage: RuleTestCoverageItem[]): string => {
   }`;
 };
 
-const toCreateBody = (ruleId: string, draft: RuleTestDraftItem) => ({
-  rule_id: ruleId,
+const toTestProps = (draft: RuleTestDraftItem) => ({
   name: draft.name,
   ...(draft.description ? { description: draft.description } : {}),
   expected: draft.expected,
@@ -153,12 +152,20 @@ export const RuleTestDraftsInlineContent: React.FC<
     setIsSaving(true);
     const saved: Record<string, string> = {};
     const errors: unknown[] = [];
-    for (const draft of toSave) {
-      try {
-        saved[draft.draft_id] = (await createRuleTest(toCreateBody(ruleId, draft))).id;
-      } catch (error) {
-        errors.push(error);
-      }
+    try {
+      const { results } = await bulkCreateRuleTests({
+        rule_id: ruleId,
+        tests: toSave.map(toTestProps),
+      });
+      results.forEach(({ id, error }, index) => {
+        if (error) {
+          errors.push(new Error(error.message));
+        } else {
+          saved[toSave[index].draft_id] = id;
+        }
+      });
+    } catch (error) {
+      errors.push(error);
     }
     setSavedTests((current) => ({ ...current, ...saved }));
     setIsSaving(false);

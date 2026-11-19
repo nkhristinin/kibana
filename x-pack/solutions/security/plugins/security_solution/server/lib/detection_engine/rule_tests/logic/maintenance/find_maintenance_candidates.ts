@@ -237,7 +237,7 @@ const findStaleProposals = async (
 };
 
 /**
- * Selects the rules of the space that the rule tests worker checks in one run. See the route
+ * Selects the rules of the space that the rule maintenance worker checks in one run. See the route
  * description in `rule_tests.schema.yaml`. "Nothing to do" is the normal result.
  */
 export const findMaintenanceCandidates = async (
@@ -254,7 +254,7 @@ export const findMaintenanceCandidates = async (
     try {
       return await readWorkerProposals({ proposals: deps.proposals, spaceId, request });
     } catch (error) {
-      logger.warn(`Rule tests worker: the proposals were not read: ${error.message}`);
+      logger.warn(`Rule maintenance worker: the proposals were not read: ${error.message}`);
       return undefined;
     }
   };
@@ -265,7 +265,7 @@ export const findMaintenanceCandidates = async (
     try {
       return await readWorkerReviews({ workflowsApi: deps.workflowsApi, spaceId, request });
     } catch (error) {
-      logger.warn(`Rule tests worker: the reviews were not read: ${error.message}`);
+      logger.warn(`Rule maintenance worker: the reviews were not read: ${error.message}`);
       return undefined;
     }
   };

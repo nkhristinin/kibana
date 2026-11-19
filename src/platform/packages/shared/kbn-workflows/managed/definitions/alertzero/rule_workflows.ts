@@ -20,28 +20,30 @@ export const ALERTZERO_RULE_PREVIEW_WORKFLOW_ID = 'system-security-rule-preview'
 export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID = 'system-security-rule-tuning-worker';
 export const ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
 export const ALERTZERO_RULE_CREATION_WORKFLOW_ID = 'system-security-rule-creation';
-export const ALERTZERO_RULE_TESTS_WORKER_WORKFLOW_ID = 'system-security-rule-tests-worker';
-export const ALERTZERO_RULE_TESTS_REVIEW_WORKFLOW_ID = 'system-security-rule-tests-review';
+export const ALERTZERO_RULE_MAINTENANCE_WORKER_WORKFLOW_ID =
+  'system-security-rule-maintenance-worker';
+export const ALERTZERO_RULE_MAINTENANCE_REVIEW_WORKFLOW_ID =
+  'system-security-rule-maintenance-review';
 
-export const ALERTZERO_RULE_TESTS_WORKER_WORKFLOW = {
+export const ALERTZERO_RULE_MAINTENANCE_WORKER_WORKFLOW = {
   billable: true,
-  id: ALERTZERO_RULE_TESTS_WORKER_WORKFLOW_ID,
+  id: ALERTZERO_RULE_MAINTENANCE_WORKER_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
   version: 2,
   get yaml() {
-    return readManagedWorkflowYaml(__dirname, 'rule_tests_worker.yaml');
+    return readManagedWorkflowYaml(__dirname, 'rule_maintenance_worker.yaml');
   },
 } as const satisfies ManagedWorkflowDefinition;
 
-export const ALERTZERO_RULE_TESTS_REVIEW_WORKFLOW = {
+export const ALERTZERO_RULE_MAINTENANCE_REVIEW_WORKFLOW = {
   billable: true,
-  id: ALERTZERO_RULE_TESTS_REVIEW_WORKFLOW_ID,
+  id: ALERTZERO_RULE_MAINTENANCE_REVIEW_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
   version: 3,
   get yaml() {
-    return readManagedWorkflowYaml(__dirname, 'rule_tests_review.yaml');
+    return readManagedWorkflowYaml(__dirname, 'rule_maintenance_review.yaml');
   },
 } as const satisfies ManagedWorkflowDefinition;
 
