@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { WorkflowExecutionListItemDto } from '@kbn/workflows';
 import { ExecutionStatus, NonTerminalExecutionStatuses } from '@kbn/workflows';
@@ -15,6 +16,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type {
   CancelBulkRuleTestsResponse,
   GetBulkRuleTestsStatusResponse,
+  RuleTestsBulkFailedRule,
   RuleTestsBulkCounts,
   RuleTestsBulkRuleFilter,
   RuleTestsBulkRun,
@@ -25,6 +27,7 @@ import {
   SelectBulkRuleTestsRulesResponse,
 } from '../../../../../../common/api/detection_engine/rule_tests';
 import type { SecurityManagedWorkflowsClient } from '../../../../../workflows/managed_workflows';
+import { findRules } from '../../../rule_management/logic/search/find_rules';
 import { initSecurityManagedWorkflowsClient } from '../../../../../workflows/managed_workflows';
 import type { WorkflowsManagementApi } from '../maintenance/worker_reviews';
 import type { RuleTestsClient } from '../rule_tests_client';
@@ -247,19 +250,49 @@ const addCounts = (
   errors: first.errors + second.errors,
 });
 
+/** The saved object ID and the name of each rule of the list, so the callout can link to it. */
+const withRuleNames = async (
+  rulesClient: RulesClient,
+  rules: Array<{ ruleId: string; tests: number }>
+): Promise<RuleTestsBulkFailedRule[]> => {
+  if (rules.length === 0) {
+    return [];
+  }
+  const { data } = await findRules({
+    rulesClient,
+    // JSON quotes and escapes each value, as a KQL phrase needs.
+    filter: `alert.attributes.params.ruleId: (${rules
+      .map(({ ruleId }) => JSON.stringify(ruleId))
+      .join(' OR ')})`,
+    page: 1,
+    perPage: rules.length,
+    fields: ['name', 'params.ruleId'],
+    sortField: undefined,
+    sortOrder: undefined,
+  });
+  const byRuleId = new Map(data.map((rule) => [rule.params.ruleId, rule]));
+  return rules.map(({ ruleId, tests }) => {
+    const rule = byRuleId.get(ruleId);
+    return { rule_id: ruleId, tests, ...(rule ? { id: rule.id, name: rule.name } : {}) };
+  });
+};
+
 /**
  * The last bulk run of the space, from its workflow execution and step executions. During the
  * run, and after a cancel or a failure, the stored results of tests since the start give the
  * progress of each rule. After a completed run, the responses of the batches give the counts.
+ * The stored results since the start also give the rules with tests that failed or did not run.
  */
 export const getBulkRuleTestsStatus = async ({
   workflowsApi,
   testsClient,
+  rulesClient,
   request,
   spaceId,
 }: {
   workflowsApi: WorkflowsManagementApi;
   testsClient: RuleTestsClient;
+  rulesClient: RulesClient;
   request: KibanaRequest;
   spaceId: string;
 }): Promise<GetBulkRuleTestsStatusResponse> => {
@@ -274,9 +307,10 @@ export const getBulkRuleTestsStatus = async ({
   }
   const status = toRunStatus(execution.status);
   const stepParams = { workflowsApi, request, spaceId, executionId: execution.id };
-  const [selection, batches] = await Promise.all([
+  const [selection, batches, since] = await Promise.all([
     readSelection(stepParams),
     readBatches(stepParams),
+    testsClient.countResultsSince(execution.startedAt),
   ]);
 
   const done = batches.reduce(
@@ -291,12 +325,10 @@ export const getBulkRuleTestsStatus = async ({
 
   // A batch that did not end (it runs, or the run was cancelled or failed) has no response.
   let progress = done;
-  if (status !== 'completed') {
-    const since = await testsClient.countResultsSince(execution.startedAt);
-    if (since.tests > done.tests) {
-      progress = { ...since, rules: Math.min(since.rules, selection.total) };
-    }
+  if (status !== 'completed' && since.tests > done.tests) {
+    progress = { ...since, rules: Math.min(since.rules, selection.total) };
   }
+  const failedRules = await withRuleNames(rulesClient, since.notPassedRules);
 
   return {
     run: {
@@ -316,6 +348,8 @@ export const getBulkRuleTestsStatus = async ({
       failed: progress.failed,
       errors: progress.errors,
       ...(execution.error ? { error: execution.error.message } : {}),
+      failed_rules: failedRules,
+      failed_rules_total: since.notPassedRulesTotal,
     },
   };
 };

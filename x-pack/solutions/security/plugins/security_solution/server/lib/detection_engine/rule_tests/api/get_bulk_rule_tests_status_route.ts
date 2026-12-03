@@ -44,10 +44,11 @@ export const getBulkRuleTestsStatusRoute = (
           if (!workflowsApi) {
             return response.ok({ body: { run: null } });
           }
-          const ctx = await context.resolve(['core', 'securitySolution']);
+          const ctx = await context.resolve(['core', 'securitySolution', 'alerting']);
           const body = await getBulkRuleTestsStatus({
             workflowsApi,
             testsClient: createRuleTestsClient(ctx.core.savedObjects.client),
+            rulesClient: await ctx.alerting.getRulesClient(),
             request,
             spaceId: ctx.securitySolution.getSpaceId(),
           });

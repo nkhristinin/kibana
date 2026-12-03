@@ -33,7 +33,7 @@ const createRuleTestsAttachmentDefinition = ({
   application: ApplicationStart;
 } & SecurityServices): AttachmentUIDefinition<RuleTestsAttachment> => ({
   getLabel: (attachment) => attachment.data.attachmentLabel ?? i18n.LABEL,
-  getIcon: () => 'beaker',
+  getIcon: () => 'flask',
   renderInlineContent: (props, callbacks) => (
     <RuleTestsInlineContent
       {...props}
@@ -47,7 +47,7 @@ const createRuleTestsAttachmentDefinition = ({
       ? [
           {
             label: i18n.OPEN_IN_CANVAS,
-            icon: 'expand',
+            icon: 'maximize',
             type: ActionButtonType.SECONDARY,
             handler: openCanvas,
           },
@@ -55,7 +55,7 @@ const createRuleTestsAttachmentDefinition = ({
       : []),
     {
       label: i18n.OPEN_TESTS_TAB_BUTTON,
-      icon: 'popout',
+      icon: 'external',
       type: ActionButtonType.SECONDARY,
       handler: () =>
         application.navigateToApp(APP_UI_ID, {
@@ -80,7 +80,7 @@ const createRuleTestDraftsAttachmentDefinition = ({
   application: ApplicationStart;
 } & SecurityServices): AttachmentUIDefinition<RuleTestDraftsAttachment> => ({
   getLabel: (attachment) => attachment.data.attachmentLabel ?? i18n.DRAFTS_LABEL,
-  getIcon: () => 'beaker',
+  getIcon: () => 'flask',
   // The test flyout of "Edit" needs the Security services, the store and React Query.
   renderInlineContent: (props, callbacks) => (
     <RulePreviewAttachmentSecurityProviders getServices={getServices} getStore={getStore}>

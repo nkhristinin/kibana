@@ -117,8 +117,14 @@ export const EDIT_DRAFT_LABEL = (name: string) =>
 export const SAVED = i18n.translate(`${DRAFTS_PREFIX}.saved`, { defaultMessage: 'Saved' });
 
 export const OPEN_SAVED_TEST = i18n.translate(`${DRAFTS_PREFIX}.openSavedTest`, {
-  defaultMessage: 'Open the test',
+  defaultMessage: 'Open',
 });
+
+export const OPEN_SAVED_TEST_LABEL = (name: string) =>
+  i18n.translate(`${DRAFTS_PREFIX}.openSavedTestLabel`, {
+    defaultMessage: 'Open the saved test "{name}"',
+    values: { name },
+  });
 
 export const NOT_RUN = i18n.translate(`${DRAFTS_PREFIX}.notRun`, { defaultMessage: 'Not run' });
 
@@ -135,6 +141,13 @@ export const FROM_ALERT = i18n.translate(`${DRAFTS_PREFIX}.fromAlert`, {
 export const SAVE_ERROR = i18n.translate(`${DRAFTS_PREFIX}.saveError`, {
   defaultMessage: 'Some drafts were not saved',
 });
+
+export const ALL_DRAFTS_SAVED = (count: number) =>
+  i18n.translate(`${DRAFTS_PREFIX}.allSaved`, {
+    defaultMessage:
+      '{count, plural, one {The proposed test is} other {All # proposed tests are}} saved.',
+    values: { count },
+  });
 
 export const EXISTING_AND_PROPOSED = (existing: number, proposed: number) =>
   i18n.translate(`${DRAFTS_PREFIX}.existingAndProposed`, {

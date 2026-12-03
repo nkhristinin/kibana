@@ -88,6 +88,8 @@ import {
 import * as ruleTestsI18n from '../../../rule_tests/translations';
 import { useAskAiAboutRuleTests } from '../../../rule_tests/hooks/use_ask_ai_about_rule_tests';
 
+const SAVE_AFTER_PASS_DELAY_MS = 600;
+
 const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
   const { addSuccess, addWarning } = useAppToasts();
   const { application, triggersActionsUi, telemetry, aiRuleCreation } = useKibana().services;
@@ -128,10 +130,14 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
   const [isRulePreviewVisible, setIsRulePreviewVisible] = useState(true);
   const [previewPanelTab, setPreviewPanelTab] = useState<RulePreviewPanelTab>('preview');
   /**
-   * The modal of "Run N tests and save": `run` is null while the tests run, and the run when a
-   * test that passed before fails (the user decides to review the tests or to save anyway).
+   * The modal of "Run N tests and save": `run` is null while the tests run. After the run, a test
+   * that fails or does not run keeps the modal open (the user decides to review the tests or to
+   * save anyway); with all tests passed, `isSaving` is true while the rule saves.
    */
-  const [testsRunModal, setTestsRunModal] = useState<{ run: RuleEditTestsRun | null } | null>(null);
+  const [testsRunModal, setTestsRunModal] = useState<{
+    run: RuleEditTestsRun | null;
+    isSaving?: boolean;
+  } | null>(null);
   const previewPanelRef = useRef<HTMLDivElement>(null);
   const collapseFn = useRef<() => void | undefined>();
   const [isQueryBarValid, setIsQueryBarValid] = useState(false);
@@ -611,15 +617,21 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
         // Cancel closes the modal. An error stays in the modal. The rule is not saved.
         return;
       }
-      // An enabled rule waits for the user when a test that passed before now fails. A test that
-      // failed before, a test that did not run, or a disabled rule do not stop the save: the toast
-      // gives the result.
-      if (rule?.enabled && summarizeRuleEditRun(testsRun, ruleEditTests.tests).newlyFailed.length) {
+      // A test that fails or does not run stops the save until the user decides, also when it
+      // failed before this change.
+      if (summarizeRuleEditRun(testsRun, ruleEditTests.tests).notPassed.length) {
         setTestsRunModal({ run: testsRun });
         return;
       }
-      setTestsRunModal(null);
-      await saveChanges(testsRun);
+      // All tests pass: the modal says so while the rule saves. The short wait lets the user read
+      // it, because a few tests end in about a second.
+      setTestsRunModal({ run: testsRun, isSaving: true });
+      await new Promise((resolve) => setTimeout(resolve, SAVE_AFTER_PASS_DELAY_MS));
+      try {
+        await saveChanges(testsRun);
+      } finally {
+        setTestsRunModal(null);
+      }
     },
     [
       actionsStepForm,
@@ -628,7 +640,6 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
       aboutStepForm,
       scheduleStepForm,
       confirmValidationErrors,
-      rule?.enabled,
       ruleEditTests,
       saveChanges,
     ]
@@ -717,11 +728,12 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
           progress={ruleEditTests.progress}
           isRunning={ruleEditTests.isRunning}
           error={ruleEditTests.error}
-          newlyFailedCount={
-            testsRunModal.run
-              ? summarizeRuleEditRun(testsRunModal.run, ruleEditTests.tests).newlyFailed.length
+          failedCount={
+            testsRunModal.run && !testsRunModal.isSaving
+              ? summarizeRuleEditRun(testsRunModal.run, ruleEditTests.tests).notPassed.length
               : 0
           }
+          isSaving={testsRunModal.isSaving ?? false}
           onCancel={() => {
             ruleEditTests.cancelRun();
             setTestsRunModal(null);
@@ -744,7 +756,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
                   const run = testsRunModal.run;
                   const names = run
                     ? summarizeRuleEditRun(run, ruleEditTests.tests)
-                        .newlyFailed.map(({ test }) => `"${test.name}"`)
+                        .notPassed.map(({ test }) => `"${test.name}"`)
                         .join(', ')
                     : '';
                   setTestsRunModal(null);

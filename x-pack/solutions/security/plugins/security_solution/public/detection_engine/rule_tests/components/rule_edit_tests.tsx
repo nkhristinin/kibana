@@ -251,15 +251,16 @@ export const RuleEditTestsPanel = ({
 
 /**
  * "Run N tests and save": shows each test while it runs, with a progress line and "Cancel".
- * When a test that passed before fails, the modal stays open with the "Why" of the failed tests,
- * "Review the tests" and "Save anyway".
+ * When all tests pass, it shows that the rule saves. When a test fails or does not run, the modal
+ * stays open with the "Why" of these tests, "Review the tests" and "Save anyway".
  */
 export const RuleTestsRunModal = ({
   tests,
   progress,
   isRunning,
   error,
-  newlyFailedCount,
+  failedCount,
+  isSaving,
   onCancel,
   onClose,
   onReview,
@@ -270,8 +271,10 @@ export const RuleTestsRunModal = ({
   progress: Record<string, RuleEditTestState>;
   isRunning: boolean;
   error: Error | null;
-  /** Tests that passed before and fail now. More than 0: the user decides. */
-  newlyFailedCount: number;
+  /** Tests that failed or did not run. More than 0: the user decides. */
+  failedCount: number;
+  /** All tests passed and the rule saves. */
+  isSaving: boolean;
   onCancel: () => void;
   onClose: () => void;
   onReview: () => void;
@@ -281,17 +284,21 @@ export const RuleTestsRunModal = ({
 }) => {
   const titleId = useGeneratedHtmlId();
   const done = tests.filter(({ id }) => progress[id]?.state === 'done').length;
-  const hasNewFailures = !isRunning && !error && newlyFailedCount > 0;
+  const hasFailures = !isRunning && !error && failedCount > 0;
   return (
     <EuiModal
       aria-labelledby={titleId}
-      onClose={isRunning ? onCancel : hasNewFailures ? onReview : onClose}
+      onClose={isRunning ? onCancel : hasFailures ? onReview : isSaving ? () => {} : onClose}
       maxWidth={640}
       data-test-subj="ruleEditTestsRunModal"
     >
       <EuiModalHeader>
         <EuiModalHeaderTitle id={titleId}>
-          {hasNewFailures ? i18n.FAILED_TESTS_MODAL_TITLE(newlyFailedCount) : i18n.RUN_MODAL_TITLE}
+          {hasFailures
+            ? i18n.FAILED_TESTS_MODAL_TITLE(failedCount)
+            : isSaving
+            ? i18n.ALL_TESTS_PASS_TITLE(tests.length)
+            : i18n.RUN_MODAL_TITLE}
         </EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
@@ -310,14 +317,14 @@ export const RuleTestsRunModal = ({
           </>
         )}
         <EuiText size="s" color="subdued">
-          <p>{hasNewFailures ? i18n.FAILED_TESTS_MODAL_BODY : i18n.RUN_MODAL_HELP}</p>
+          <p>{hasFailures ? i18n.FAILED_TESTS_MODAL_BODY : i18n.RUN_MODAL_HELP}</p>
         </EuiText>
         <EuiSpacer size="m" />
         <EuiProgress
           value={done}
           max={tests.length}
           size="s"
-          color={hasNewFailures ? 'danger' : 'primary'}
+          color={hasFailures ? 'danger' : isSaving ? 'success' : 'primary'}
           label={i18n.RUN_MODAL_PROGRESS_LABEL}
           valueText={i18n.RUN_MODAL_PROGRESS(done, tests.length)}
           data-test-subj="ruleEditTestsRunProgress"
@@ -366,7 +373,17 @@ export const RuleTestsRunModal = ({
             </EuiButtonEmpty>
           </EuiToolTip>
         )}
-        {hasNewFailures && (
+        {isSaving && (
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiLoadingSpinner size="m" />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">{i18n.SAVING_RULE}</EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
+        {hasFailures && (
           <>
             {onAskAi && (
               <EuiButtonEmpty

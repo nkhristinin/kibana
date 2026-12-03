@@ -253,7 +253,7 @@ const buildAddTests = async (context: ProposalContext): Promise<Proposal | null>
         ? {
             warning:
               draft.expected.outcome === 'no_alert' && draft.source.alert_id
-                ? 'This false positive still creates an alert on the current rule. Saved, the test fails until the rule or an exception changes.'
+                ? 'The rule still alerts on this false positive. Save the test to keep the decision of the analyst: it fails until an exception or a query change removes this event.'
                 : 'This draft fails on the saved rule. Check the events and the expected result.',
           }
         : {}),

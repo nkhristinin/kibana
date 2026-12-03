@@ -81,8 +81,9 @@ export interface RuleTestsClient {
     ruleIds: string[]
   ) => Promise<Map<string, Array<RuleTestResult | null>>>;
   /**
-   * The rules and the tests with a stored result of this time or later, and the tests of each
-   * status. One search with aggregations on the mapped fields, for the progress of a bulk run.
+   * The rules and the tests with a stored result of this time or later, the tests of each status,
+   * and the rules with tests that failed or did not run. One search with aggregations on the
+   * mapped fields, for the progress and the result of a bulk run.
    */
   countResultsSince: (since: string) => Promise<RuleTestResultsCount>;
   /**
@@ -121,7 +122,14 @@ export interface RuleTestResultsCount {
   passed: number;
   failed: number;
   errors: number;
+  /** Up to 10 rules with tests that failed or did not run, the most of these tests first. */
+  notPassedRules: Array<{ ruleId: string; tests: number }>;
+  /** The number of rules with tests that failed or did not run. */
+  notPassedRulesTotal: number;
 }
+
+/** The rules with tests that failed or did not run that a bulk run status lists. */
+const MAX_NOT_PASSED_RULES = 10;
 
 /** A KQL filter can have this number of `rule_id` values or less (the ES clause limit is 1024). */
 const MAX_RULE_IDS_PER_FILTER = 1000;
@@ -448,26 +456,51 @@ export const createRuleTestsClient = (
 
     countResultsSince: async (since) => {
       const attribute = (name: string) => `${RULE_TEST_SAVED_OBJECT_TYPE}.attributes.${name}`;
-      const response = await savedObjectsClient.find<
-        unknown,
-        {
-          rules: { value: number };
-          statuses: { buckets: Array<{ key: string; doc_count: number }> };
-        }
-      >({
-        type: RULE_TEST_SAVED_OBJECT_TYPE,
-        perPage: 0,
-        filter: nodeTypes.function.buildNode(
-          'range',
-          attribute('last_result.executed_at'),
-          'gte',
-          since
-        ),
-        aggs: {
-          rules: { cardinality: { field: attribute('rule_id') } },
-          statuses: { terms: { field: attribute('last_result.status'), size: 3 } },
-        },
-      });
+      const sinceFilter = nodeTypes.function.buildNode(
+        'range',
+        attribute('last_result.executed_at'),
+        'gte',
+        since
+      );
+      const [response, notPassed] = await Promise.all([
+        savedObjectsClient.find<
+          unknown,
+          {
+            rules: { value: number };
+            statuses: { buckets: Array<{ key: string; doc_count: number }> };
+          }
+        >({
+          type: RULE_TEST_SAVED_OBJECT_TYPE,
+          perPage: 0,
+          filter: sinceFilter,
+          aggs: {
+            rules: { cardinality: { field: attribute('rule_id') } },
+            statuses: { terms: { field: attribute('last_result.status'), size: 3 } },
+          },
+        }),
+        // The aggregations of saved objects cannot filter on two values, so a second search.
+        savedObjectsClient.find<
+          unknown,
+          {
+            total: { value: number };
+            rules: { buckets: Array<{ key: string; doc_count: number }> };
+          }
+        >({
+          type: RULE_TEST_SAVED_OBJECT_TYPE,
+          perPage: 0,
+          filter: nodeBuilder.and([
+            sinceFilter,
+            nodeBuilder.or([
+              nodeBuilder.is(attribute('last_result.status'), 'failed'),
+              nodeBuilder.is(attribute('last_result.status'), 'error'),
+            ]),
+          ]),
+          aggs: {
+            total: { cardinality: { field: attribute('rule_id') } },
+            rules: { terms: { field: attribute('rule_id'), size: MAX_NOT_PASSED_RULES } },
+          },
+        }),
+      ]);
       const byStatus = new Map(
         (response.aggregations?.statuses.buckets ?? []).map(({ key, doc_count: count }) => [
           key,
@@ -480,6 +513,10 @@ export const createRuleTestsClient = (
         passed: byStatus.get('passed') ?? 0,
         failed: byStatus.get('failed') ?? 0,
         errors: byStatus.get('error') ?? 0,
+        notPassedRules: (notPassed.aggregations?.rules.buckets ?? []).map(
+          ({ key, doc_count: count }) => ({ ruleId: key, tests: count })
+        ),
+        notPassedRulesTotal: notPassed.aggregations?.total.value ?? 0,
       };
     },
 

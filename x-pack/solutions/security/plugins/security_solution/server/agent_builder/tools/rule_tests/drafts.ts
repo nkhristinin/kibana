@@ -30,7 +30,7 @@ import { getRunDeps, getWhy, saveAttachment } from './shared';
 export type DraftInput = RuleTestUpdateProps & { warning?: string; origin?: string };
 
 const FALSE_POSITIVE_STILL_ALERTS =
-  'This false positive still creates an alert on the current rule. Saved, the test fails until the rule or an exception changes.';
+  'The rule still alerts on this false positive. Save the test to keep the decision of the analyst: it fails until an exception or a query change removes this event.';
 const DRAFT_FAILS =
   'This draft fails on the saved rule. Check the events and the expected result before you save it.';
 

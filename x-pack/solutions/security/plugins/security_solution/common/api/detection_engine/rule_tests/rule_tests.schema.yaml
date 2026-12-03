@@ -1629,3 +1629,30 @@ components:
         error:
           type: string
           description: Why the run failed.
+        failed_rules:
+          type: array
+          maxItems: 10
+          description: Up to 10 rules with a test that failed or did not run in this run, the rules with the most of these tests first.
+          items:
+            $ref: '#/components/schemas/RuleTestsBulkFailedRule'
+        failed_rules_total:
+          type: integer
+          description: The number of rules with a test that failed or did not run in this run.
+
+    RuleTestsBulkFailedRule:
+      type: object
+      required:
+        - rule_id
+        - tests
+      properties:
+        rule_id:
+          $ref: '#/components/schemas/RuleTestRuleId'
+        id:
+          type: string
+          description: The saved object ID of the rule. Not set when the rule was deleted.
+        name:
+          type: string
+          description: The name of the rule. Not set when the rule was deleted.
+        tests:
+          type: integer
+          description: The tests of the rule that failed or did not run.

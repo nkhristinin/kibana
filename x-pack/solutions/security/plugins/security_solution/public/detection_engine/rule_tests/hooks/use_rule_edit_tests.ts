@@ -36,8 +36,8 @@ export interface RuleEditTestsSummary {
   passed: number;
   total: number;
   failed: Array<{ test: RuleTestSummary; result: RuleTestResult }>;
-  /** Failed tests that did not fail before: their stored result is not "failed". */
-  newlyFailed: Array<{ test: RuleTestSummary; result: RuleTestResult }>;
+  /** Tests that failed or did not run: each one stops the save until the user decides. */
+  notPassed: Array<{ test: RuleTestSummary; result: RuleTestResult }>;
   notRun: Array<{ test: RuleTestSummary; result: RuleTestResult }>;
 }
 
@@ -54,7 +54,7 @@ export const summarizeRuleEditRun = (
     passed: withTests.filter(({ result }) => result.status === 'passed').length,
     total: withTests.length,
     failed,
-    newlyFailed: failed.filter(({ test }) => test.last_result?.status !== 'failed'),
+    notPassed: withTests.filter(({ result }) => result.status !== 'passed'),
     notRun: withTests.filter(({ result }) => result.status === 'error'),
   };
 };

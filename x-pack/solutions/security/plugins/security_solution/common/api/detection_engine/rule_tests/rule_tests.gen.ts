@@ -748,6 +748,31 @@ export const RuleTestsBulkRuleResult = lazySchema(() =>
 );
 export type RuleTestsBulkRuleResult = z.infer<typeof RuleTestsBulkRuleResult>;
 
+export const RuleTestsBulkFailedRule = lazySchema(() =>
+  z.object({
+    rule_id: RuleTestRuleId,
+    /**
+     * The saved object ID of the rule. Not set when the rule was deleted.
+     */
+    id: z
+      .string()
+      .optional()
+      .describe('The saved object ID of the rule. Not set when the rule was deleted.'),
+    /**
+     * The name of the rule. Not set when the rule was deleted.
+     */
+    name: z
+      .string()
+      .optional()
+      .describe('The name of the rule. Not set when the rule was deleted.'),
+    /**
+     * The tests of the rule that failed or did not run.
+     */
+    tests: z.number().int().describe('The tests of the rule that failed or did not run.'),
+  })
+);
+export type RuleTestsBulkFailedRule = z.infer<typeof RuleTestsBulkFailedRule>;
+
 export const RuleTestsBulkRun = lazySchema(() =>
   z.object({
     execution_id: z.string(),
@@ -795,6 +820,24 @@ export const RuleTestsBulkRun = lazySchema(() =>
      * Why the run failed.
      */
     error: z.string().optional().describe('Why the run failed.'),
+    /**
+     * Up to 10 rules with a test that failed or did not run in this run, the rules with the most of these tests first.
+     */
+    failed_rules: z
+      .array(RuleTestsBulkFailedRule)
+      .max(10)
+      .optional()
+      .describe(
+        'Up to 10 rules with a test that failed or did not run in this run, the rules with the most of these tests first.'
+      ),
+    /**
+     * The number of rules with a test that failed or did not run in this run.
+     */
+    failed_rules_total: z
+      .number()
+      .int()
+      .optional()
+      .describe('The number of rules with a test that failed or did not run in this run.'),
   })
 );
 export type RuleTestsBulkRun = z.infer<typeof RuleTestsBulkRun>;

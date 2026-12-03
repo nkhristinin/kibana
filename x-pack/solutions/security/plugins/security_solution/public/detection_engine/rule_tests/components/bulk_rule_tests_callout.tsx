@@ -6,8 +6,8 @@
  */
 
 import type { ComponentType } from 'react';
-import React, { useCallback, useState } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import React, { Fragment, useCallback, useState } from 'react';
+import { EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
 import type { KbnCalloutProps } from '@kbn/ui-callout';
 import {
   KbnDangerCallout,
@@ -15,7 +15,14 @@ import {
   KbnSuccessCallout,
   KbnWarningCallout,
 } from '@kbn/ui-callout';
-import type { RuleTestsBulkRun } from '../../../../common/api/detection_engine/rule_tests';
+import type {
+  RuleTestsBulkFailedRule,
+  RuleTestsBulkRun,
+} from '../../../../common/api/detection_engine/rule_tests';
+import { SecurityPageName } from '../../../../common/constants';
+import { getRuleDetailsTabUrl } from '../../../common/components/link_to/redirect_to_detection_engine';
+import { useSecuritySolutionLinkProps } from '../../../common/components/links/link_props';
+import { RuleDetailTabs } from '../../rule_details_ui/pages/rule_details/use_rule_details_tabs';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../common/lib/kibana';
@@ -56,6 +63,37 @@ const getCallout = (run: RuleTestsBulkRun): ComponentType<KbnCalloutProps> => {
     run.rules_not_run === 0
     ? KbnSuccessCallout
     : KbnWarningCallout;
+};
+
+/** A link to the Tests tab of a rule. A deleted rule shows its `rule_id`, with no link. */
+const FailedRuleLink = ({ rule }: { rule: RuleTestsBulkFailedRule & { id: string } }) => {
+  const linkProps = useSecuritySolutionLinkProps({
+    deepLinkId: SecurityPageName.rules,
+    path: getRuleDetailsTabUrl(rule.id, RuleDetailTabs.tests),
+  });
+  return (
+    <EuiLink {...linkProps} data-test-subj="bulkRuleTestsFailedRule">
+      {rule.name ?? rule.rule_id}
+    </EuiLink>
+  );
+};
+
+const FailedRules = ({ run }: { run: RuleTestsBulkRun }) => {
+  const rules = run.failed_rules ?? [];
+  const more = (run.failed_rules_total ?? rules.length) - rules.length;
+  return (
+    <EuiText size="s" data-test-subj="bulkRuleTestsFailedRules">
+      {i18n.BULK_RUN_FAILED_RULES}{' '}
+      {rules.map((rule, index) => (
+        <Fragment key={rule.rule_id}>
+          {index > 0 && ', '}
+          {rule.id ? <FailedRuleLink rule={{ ...rule, id: rule.id }} /> : rule.rule_id} (
+          {i18n.BULK_RUN_FAILED_RULE_TESTS(rule.tests)})
+        </Fragment>
+      ))}
+      {more > 0 && ` ${i18n.BULK_RUN_MORE_FAILED_RULES(more)}`}
+    </EuiText>
+  );
 };
 
 /**
@@ -114,7 +152,9 @@ export const BulkRuleTestsCallout = () => {
         onDismiss={isRunning ? undefined : dismiss}
         dismissButtonProps={{ 'aria-label': i18n.BULK_RUN_DISMISS }}
         data-test-subj="bulkRuleTestsCallout"
-      />
+      >
+        {run.failed_rules?.length ? <FailedRules run={run} /> : null}
+      </Callout>
       <EuiSpacer size="s" />
     </>
   );

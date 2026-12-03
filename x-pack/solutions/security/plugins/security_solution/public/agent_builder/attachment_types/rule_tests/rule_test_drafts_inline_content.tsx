@@ -7,18 +7,18 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  EuiBadge,
   EuiButtonEmpty,
   EuiCallOut,
   EuiCheckbox,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
-  EuiLink,
   EuiPanel,
   EuiSpacer,
   EuiText,
+  useEuiTheme,
 } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type {
@@ -123,6 +123,10 @@ export const RuleTestDraftsInlineContent: React.FC<
   const { data: tests } = useFindRuleTestsQuery(ruleId);
   const invalidateRuleTests = useInvalidateFindRuleTestsQuery();
   const { addError, addSuccess } = useAppToasts();
+  const { euiTheme } = useEuiTheme();
+  // Each item of the first line of a draft is as high as the "Edit" button, so the checkbox, the
+  // name and the status stay on one line.
+  const lineCss = css({ minHeight: euiTheme.size.l, justifyContent: 'center' });
 
   // A draft that a test of the rule has by name is saved: for example after a page reload.
   const savedByName = useMemo(() => {
@@ -226,9 +230,13 @@ export const RuleTestDraftsInlineContent: React.FC<
       data-test-subj="securityRuleTestDraftsAttachment"
     >
       <EuiText size="s">
-        <strong>{i18n.DRAFTS_SUMMARY(drafts.length - savedCount)}</strong>
+        <strong>
+          {savedCount === drafts.length
+            ? i18n.ALL_DRAFTS_SAVED(drafts.length)
+            : i18n.DRAFTS_SUMMARY(drafts.length - savedCount)}
+        </strong>
       </EuiText>
-      {existingTests != null && (
+      {existingTests != null && savedCount === 0 && (
         <EuiText size="xs" data-test-subj="securityRuleTestDraftsCount">
           {gap
             ? i18n.EXISTING_AND_PROPOSED_FOR_GAP(existingTests, drafts.length, gap)
@@ -262,7 +270,7 @@ export const RuleTestDraftsInlineContent: React.FC<
           return (
             <li key={draftId} data-test-subj="securityRuleTestDraft">
               <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-                <EuiFlexItem grow={false}>
+                <EuiFlexItem grow={false} css={lineCss}>
                   <EuiCheckbox
                     id={`rule-test-draft-${draftId}`}
                     checked={!!savedTestId || selected.has(draftId)}
@@ -271,21 +279,16 @@ export const RuleTestDraftsInlineContent: React.FC<
                     aria-label={i18n.SELECT_DRAFT(name)}
                   />
                 </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-                    <EuiFlexItem grow={false}>
+                <EuiFlexItem css={{ minWidth: 0 }}>
+                  <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+                    <EuiFlexItem css={[lineCss, { minWidth: 0 }]}>
                       <EuiText size="s">
                         <strong>{name}</strong>
                       </EuiText>
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <ExpectedBadge expected={expected} />
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
+                    <EuiFlexItem grow={false} css={lineCss}>
                       {savedTestId ? (
-                        <EuiBadge color="success" iconType="check">
-                          {i18n.SAVED}
-                        </EuiBadge>
+                        <EuiHealth color="success">{i18n.SAVED}</EuiHealth>
                       ) : result ? (
                         <EuiHealth color={STATUS_COLOR[result.status]}>
                           {STATUS_LABEL[result.status]}
@@ -294,21 +297,16 @@ export const RuleTestDraftsInlineContent: React.FC<
                         <EuiHealth color="subdued">{i18n.NOT_RUN}</EuiHealth>
                       )}
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
+                    <EuiFlexItem grow={false} css={lineCss}>
                       {savedTestId ? (
-                        <EuiText size="xs">
-                          <EuiLink
-                            href={getHref(savedTestId)}
-                            onClick={(event: React.MouseEvent) => {
-                              event.preventDefault();
-                              application.navigateToApp(APP_UI_ID, {
-                                path: getRuleTestPath(ruleObjectId, savedTestId),
-                              });
-                            }}
-                          >
-                            {i18n.OPEN_SAVED_TEST}
-                          </EuiLink>
-                        </EuiText>
+                        <EuiButtonEmpty
+                          size="xs"
+                          iconType="eye"
+                          href={getHref(savedTestId)}
+                          aria-label={i18n.OPEN_SAVED_TEST_LABEL(name)}
+                        >
+                          {i18n.OPEN_SAVED_TEST}
+                        </EuiButtonEmpty>
                       ) : (
                         <EuiButtonEmpty
                           size="xs"
@@ -323,11 +321,18 @@ export const RuleTestDraftsInlineContent: React.FC<
                       )}
                     </EuiFlexItem>
                   </EuiFlexGroup>
-                  {origin && (
-                    <EuiText size="xs" data-test-subj="securityRuleTestDraftOrigin">
-                      {origin}
-                    </EuiText>
-                  )}
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <ExpectedBadge expected={expected} />
+                    </EuiFlexItem>
+                    {origin && (
+                      <EuiFlexItem css={{ minWidth: 0 }}>
+                        <EuiText size="xs" data-test-subj="securityRuleTestDraftOrigin">
+                          {origin}
+                        </EuiText>
+                      </EuiFlexItem>
+                    )}
+                  </EuiFlexGroup>
                   <EuiText size="xs" color="subdued">
                     {i18n.EVENTS_COUNT(events.length)}
                     {source.alert_id ? ` · ${i18n.FROM_ALERT}` : ''}

@@ -1580,13 +1580,14 @@ export const FAILED_TESTS_MODAL_TITLE = (count: number) =>
   i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.editPage.failedTitle', {
     values: { count },
     defaultMessage:
-      '{count, plural, one {# rule test fails} other {# rule tests fail}} on these changes',
+      '{count, plural, one {# rule test does not pass} other {# rule tests do not pass}} on these changes',
   });
 
 export const FAILED_TESTS_MODAL_BODY = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.editPage.failedBody',
   {
-    defaultMessage: 'The changed rule does not give the expected result of these tests:',
+    defaultMessage:
+      'The changed rule does not give the expected result of these tests, or they did not run. Save the rule anyway, or review the tests first.',
   }
 );
 
@@ -1628,7 +1629,20 @@ export const RUN_MODAL_HELP = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.editPage.runModalHelp',
   {
     defaultMessage:
-      'The tests run on the changes in the form. When they end, the rule is saved, unless a test that passed before now fails.',
+      'The tests run on the changes in the form. When all tests pass, the rule is saved.',
+  }
+);
+
+export const ALL_TESTS_PASS_TITLE = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.editPage.allPassTitle', {
+    values: { count },
+    defaultMessage: '{count, plural, one {The rule test passes} other {All # rule tests pass}}',
+  });
+
+export const SAVING_RULE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.editPage.savingRule',
+  {
+    defaultMessage: 'Saving the rule',
   }
 );
 
@@ -1968,6 +1982,23 @@ export const BULK_RUN_FAILED = (done: number, total: number) =>
     values: { done, total },
     defaultMessage: 'Rule tests stopped with an error: {done, number} of {total, number} rules ran',
   });
+export const BULK_RUN_FAILED_RULES = i18n.translate(
+  'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.failedRules',
+  { defaultMessage: 'Rules with tests that failed or did not run:' }
+);
+
+export const BULK_RUN_FAILED_RULE_TESTS = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.failedRuleTests', {
+    values: { count },
+    defaultMessage: '{count, plural, one {# test} other {# tests}}',
+  });
+
+export const BULK_RUN_MORE_FAILED_RULES = (count: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.ruleTests.bulkRun.moreFailedRules', {
+    values: { count },
+    defaultMessage: 'and {count, plural, one {# more rule} other {# more rules}}',
+  });
+
 export const BULK_RUN_CANCEL_RUN = i18n.translate(
   'xpack.securitySolution.detectionEngine.ruleTests.bulkRun.cancelRun',
   { defaultMessage: 'Cancel' }
